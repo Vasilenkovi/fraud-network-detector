@@ -1,92 +1,174 @@
 openapi: 3.0.0
 info:
   title: API системы «Граф связей»
-  description: |
-    Контракт для взаимодействия HTML/JS-фронтенда и Django-бэкенда.
-    Здесь описаны все запросы, которые фронтенд делает к серверу через fetch().
-  version: 1.0.0
-
+  description: Полная детализированная схема взаимодействия фронтенда и бэкенда.
+  version: 3.0.0
 servers:
   - url: http://localhost:8000/api
-    description: Локальный сервер разработки
 
 paths:
+  # --- 1. ОЧЕРЕДЬ ---
   /alerts/:
     get:
-      summary: Получить список подозрительных групп (для Очереди)
-      description: Возвращает краткую информацию о всех найденных мошеннических группах для отображения в левой панели.
+      summary: Получить список подозрительных групп
+      parameters:
+        - name: status
+          in: query
+          description: Фильтр по статусу (new, in_review, confirmed, rejected)
+          schema: { type: string }
+        - name: min_risk
+          in: query
+          description: Фильтр по минимальному риску (от 0 до 1)
+          schema: { type: number }
       responses:
         '200':
-          description: Успешный ответ со списком групп
+          description: Успешный ответ
           content:
             application/json:
               schema:
                 type: array
-                items:
-                  $ref: '#/components/schemas/AlertShort'
+                items: { $ref: '#/components/schemas/AlertShort' }
 
+  # --- 2. ДЕТАЛИ ГРУППЫ ---
   /alerts/{id}/:
     get:
-      summary: Получить детали группы (для Карточки и Графа)
-      description: Возвращает полную информацию о группе по её ID, включая признаки и данные для отрисовки графа.
+      summary: Получить детали группы
       parameters:
         - name: id
           in: path
           required: true
-          description: Уникальный ID группы (например, AL-001)
-          schema:
-            type: string
+          description: ID группы (например, AL-001)
+          schema: { type: string }
       responses:
         '200':
-          description: Успешный ответ с деталями группы
+          description: Детали группы
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertFull' }
+        '404':
+          description: Группа не найдена
+
+  # --- 3. ТРАНЗАКЦИИ ---
+  /alerts/{id}/transactions/:
+    get:
+      summary: Получить хронологию транзакций группы
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Список транзакций
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AlertFull'
-        '404':
-          description: Группа с таким ID не найдена
+                type: array
+                items: { $ref: '#/components/schemas/Transaction' }
 
+  # --- 4. ГРАФ ---
+  /graph/:
+    get:
+      summary: Получить данные для графа
+      parameters:
+        - name: client_id
+          in: query
+          description: ID клиента для построения графа
+          schema: { type: string }
+        - name: depth
+          in: query
+          description: Глубина связей (по умолчанию 2)
+          schema: { type: integer, default: 2 }
+        - name: start_time
+          in: query
+          schema: { type: string, format: date-time }
+        - name: end_time
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Объект с узлами и связями
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphData' }
+
+  # --- 5. РЕШЕНИЕ ---
   /alerts/{id}/decision/:
     post:
-      summary: Принять решение по группе (Подтвердить/Отклонить)
-      description: Отправляет решение аналитика на сервер и меняет статус группы.
+      summary: Подтвердить или отклонить группу
       parameters:
         - name: id
           in: path
           required: true
-          description: ID группы
-          schema:
-            type: string
+          schema: { type: string }
       requestBody:
         required: true
-        description: Данные о решении
         content:
           application/json:
             schema:
               type: object
-              required:
-                - status
+              required: [status]
               properties:
-                status:
+                status: 
                   type: string
                   enum: [confirmed, rejected]
-                  description: Новый статус группы
-                comment:
+                comment: 
                   type: string
-                  description: Комментарий аналитика (обязателен при отклонении)
-            example:
-              status: "confirmed"
-              comment: "Подтверждаю, это точно мошенники"
+                  description: "Обязателен при статусе rejected"
       responses:
         '200':
-          description: Статус успешно обновлен
+          description: Успешное сохранение
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: "success" }
+                  message: { type: string, example: "Решение сохранено" }
         '400':
-          description: Ошибка валидации (например, нет комментария при отклонении)
+          description: Ошибка валидации
 
+  # --- 6. СТАТИСТИКА ---
+  /stats/:
+    get:
+      summary: Получить сводную статистику
+      responses:
+        '200':
+          description: Объект со статистикой
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stats' }
+
+  # --- 7. ВНЕДРЕНИЕ СХЕМЫ ---
+  /generator/inject/:
+    post:
+      summary: Внедрить тестовую мошенническую схему
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scheme_type]
+              properties:
+                scheme_type: 
+                  type: string
+                  enum: [fast_chain, shared_device, cycle]
+      responses:
+        '202':
+          description: Схема внедрена
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: "accepted" }
+                  message: { type: string, example: "Схема внедрена" }
+
+  # --- 8. ЗАПУСК REPLAY ---
   /replay/:
     post:
-      summary: Запустить повторную обработку (Replay)
-      description: Запускает процесс повторного анализа событий за выбранный период времени.
+      summary: Запустить повторную обработку
       requestBody:
         required: true
         content:
@@ -94,100 +176,182 @@ paths:
             schema:
               type: object
               properties:
-                start_time:
-                  type: string
-                  format: date-time
-                  example: "2026-01-01T10:00:00Z"
-                end_time:
-                  type: string
-                  format: date-time
-                  example: "2026-01-02T12:00:00Z"
+                start_time: { type: string, format: date-time }
+                end_time: { type: string, format: date-time }
       responses:
         '202':
-          description: Задача на обработку успешно создана и запущена в фоне
-        '400':
-          description: Некорректный период времени
+          description: Задача создана
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  task_id: { type: string }
+                  status: { type: string, example: "started" }
+
+  # --- 9. СТАТУС REPLAY ---
+  /replay/{id}/status/:
+    get:
+      summary: Узнать статус Replay
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Прогресс выполнения
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  progress: { type: integer }
+                  status: { type: string, enum: [running, completed, failed] }
+                  result: { type: object }
+
+  # --- 10. ПРОСМОТР ПОРОГОВ ---
+  /admin/thresholds/:
+    get:
+      summary: Получить текущие пороги правил
+      responses:
+        '200':
+          description: Список порогов
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Threshold' }
+                
+    # --- 11. ИЗМЕНЕНИЕ ПОРОГА (PUT для того же URL) ---
+    put:
+      summary: Изменить порог правила
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rule_name, new_value]
+              properties:
+                rule_name: { type: string }
+                new_value: { type: number }
+      responses:
+        '200':
+          description: Порог обновлен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: "success" }
+                  message: { type: string, example: "Порог обновлен" }
+
+  # --- 12. ЖУРНАЛ ОШИБОК ---
+  /admin/rejected-events/:
+    get:
+      summary: Посмотреть отклоненные события
+      responses:
+        '200':
+          description: Список событий с причинами
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RejectedEvent' }
 
 components:
   schemas:
     AlertShort:
       type: object
-      description: Краткая информация о группе (для левой панели)
       properties:
-        id:
-          type: string
-          example: "AL-001"
-        risk_score:
-          type: number
-          example: 0.91
-        status:
-          type: string
-          enum: [new, in_review, confirmed, rejected]
-          example: "new"
-        reason:
-          type: string
-          example: "Общее устройство + быстрая цепочка"
-        created_at:
-          type: string
-          format: date-time
-          example: "2026-01-15T10:15:00Z"
+        id: { type: string }
+        risk_score: { type: number }
+        status: { type: string, enum: [new, in_review, confirmed, rejected] }
+        reason: { type: string }
+        created_at: { type: string, format: date-time }
 
     AlertFull:
       type: object
-      description: Полная информация о группе (для графа и карточки)
-      allOf:
-        - $ref: '#/components/schemas/AlertShort'
-        - type: object
+      properties:
+        id: { type: string }
+        risk_score: { type: number }
+        status: { type: string }
+        features:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              weight: { type: number }
+              description: { type: string }
+        participants:
+          type: array
+          items:
+            type: object
+            properties:
+              client_id: { type: string }
+              role: { type: string }
+
+    Transaction:
+      type: object
+      properties:
+        event_id: { type: string }
+        source_account: { type: string }
+        target_account: { type: string }
+        amount: { type: number }
+        timestamp: { type: string, format: date-time }
+        time_diff_seconds: { type: integer }
+
+    GraphData:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              label: { type: string }
+              type: { type: string, enum: [client, account, device, ip] }
+              risk_level: { type: number }
+        edges:
+          type: array
+          items:
+            type: object
+            properties:
+              source: { type: string }
+              target: { type: string }
+              label: { type: string }
+              amount: { type: number }
+              is_suspicious: { type: boolean }
+
+    Stats:
+      type: object
+      properties:
+        alerts:
+          type: object
           properties:
-            features:
-              type: array
-              items:
-                type: object
-                properties:
-                  name:
-                    type: string
-                    example: "shared_device"
-                  weight:
-                    type: number
-                    example: 0.35
-                  description:
-                    type: string
-                    example: "3 счёта используют одно устройство"
-            participants:
-              type: array
-              items:
-                type: object
-                properties:
-                  client_id:
-                    type: string
-                    example: "C1"
-                  role:
-                    type: string
-                    example: "Организатор"
-            graph:
-              type: object
-              properties:
-                nodes:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      id:
-                        type: string
-                      type:
-                        type: string
-                        enum: [client, account, device, ip]
-                      label:
-                        type: string
-                edges:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      source:
-                        type: string
-                      target:
-                        type: string
-                      type:
-                        type: string
-                        enum: [transfer, shared_device, shared_ip]
+            new: { type: integer }
+            in_review: { type: integer }
+            confirmed: { type: integer }
+            rejected: { type: integer }
+        events:
+          type: object
+          properties:
+            received: { type: integer }
+            rejected: { type: integer }
+            duplicates: { type: integer }
+
+    Threshold:
+      type: object
+      properties:
+        rule_name: { type: string }
+        value: { type: number }
+
+    RejectedEvent:
+      type: object
+      properties:
+        raw: { type: string }
+        reason: { type: string }
+        timestamp: { type: string, format: date-time }
