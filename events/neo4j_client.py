@@ -8,13 +8,14 @@ logger = logging.getLogger('events')
 
 
 class Neo4jGraphClient:
-    def __init__(self):
+    def __init__(self, initialize_constraints=True):
         cfg = settings.NEO4J
         self.driver = GraphDatabase.driver(
             cfg["URI"],
             auth=(cfg["USER"], cfg["PASSWORD"])
         )
-        self._init_constraints()
+        if initialize_constraints:
+            self._init_constraints()
 
     def _init_constraints(self):
         """Создает уникальные ограничения (индексы) для быстрой идемпотентной вставки"""
@@ -75,6 +76,64 @@ class Neo4jGraphClient:
 
         with self.driver.session() as session:
             session.run(cypher_query, batch=batch_data)
+
+    def get_subgraph(self, client_ids=None, account_ids=None, device_ids=None, event_ids=None):
+        """Return a JSON-ready subgraph restricted to identifiers stored on an alert."""
+        params = {
+            "client_ids": client_ids or [],
+            "account_ids": account_ids or [],
+            "device_ids": device_ids or [],
+            "event_ids": event_ids or [],
+        }
+        if not any(params.values()):
+            return {"nodes": [], "edges": []}
+
+        query = """
+        MATCH (n)
+        WHERE (n:Client AND n.client_id IN $client_ids)
+           OR (n:Account AND n.account_id IN $account_ids)
+           OR (n:Device AND n.device_id IN $device_ids)
+        WITH collect(DISTINCT n) AS selected
+        UNWIND selected AS n
+        OPTIONAL MATCH (n)-[r]-(m)
+        WHERE m IN selected
+          AND (r.event_id IS NULL OR r.event_id IN $event_ids OR type(r) <> 'TRANSFER_TO')
+        RETURN n, r, m
+        """
+        nodes = {}
+        edges = {}
+        with self.driver.session() as session:
+            records = session.run(query, **params)
+            for record in records:
+                for node in (record["n"], record["m"]):
+                    if node is None:
+                        continue
+                    labels = list(node.labels)
+                    label = labels[0].lower() if labels else "node"
+                    props = dict(node)
+                    node_id = props.get("client_id") or props.get("account_id") or props.get("device_id")
+                    if node_id is None:
+                        continue
+                    key = f"{label}:{node_id}"
+                    nodes[key] = {"id": key, "type": label, "label": str(node_id)}
+                rel = record["r"]
+                if rel is not None:
+                    start_props = dict(rel.start_node)
+                    end_props = dict(rel.end_node)
+                    source_label = next(iter(rel.start_node.labels), "Node").lower()
+                    target_label = next(iter(rel.end_node.labels), "Node").lower()
+                    source = start_props.get("client_id") or start_props.get("account_id") or start_props.get("device_id")
+                    target = end_props.get("client_id") or end_props.get("account_id") or end_props.get("device_id")
+                    if source is None or target is None:
+                        continue
+                    edge_id = str(getattr(rel, "element_id", f"{source}:{target}:{rel.type}"))
+                    edges[edge_id] = {
+                        "id": edge_id,
+                        "source": f"{source_label}:{source}",
+                        "target": f"{target_label}:{target}",
+                        "type": rel.type.lower(),
+                    }
+        return {"nodes": list(nodes.values()), "edges": list(edges.values())}
 
     def close(self):
         self.driver.close()
