@@ -208,8 +208,8 @@ def main():
     except KeyboardInterrupt:
         print("\n🛑 Остановка по Ctrl+C...")
     finally:
+        # confluent_kafka.Producer is finalized by flush(); it has no close().
         producer.flush()
-        producer.close()
 
         with open(MANIFEST_FILE, 'w', encoding='utf-8') as f:
             json.dump(manifest, f, ensure_ascii=False, indent=2)
