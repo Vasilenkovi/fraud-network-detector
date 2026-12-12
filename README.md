@@ -21,13 +21,13 @@
 - Python 3.12
 - Доступные локальные порты: `5432`, `6379`, `7474`, `7687`, `9092`, `8000`
 
-Все Python-процессы запускаются на хосте, а PostgreSQL, Kafka, Neo4j и Redis — в Docker.
+В этой инструкции Python-процессы запускаются на хосте. PostgreSQL, Kafka, Neo4j и Redis запускаются через Docker Compose.
 
 ## 2. Получение проекта
 
 ```bash
-git clone <URL-репозитория>
-cd fg
+git clone https://github.com/Vasilenkovi/fraud-network-detector.git
+cd fraud-network-detector
 ```
 
 Если репозиторий уже клонирован, перейдите в каталог проекта.
@@ -109,7 +109,7 @@ python manage.py migrate
 python manage.py createsuperuser
 ```
 
-Создание суперпользователя требуется для входа в Django Admin и API, защищённый сессионной аутентификацией.
+Суперпользователь нужен для первого входа в Django Admin. API доступен пользователям с активной Django-сессией.
 
 ## 7. Запуск приложения
 
@@ -172,7 +172,9 @@ python main.py --duration 0
 python main.py --seed 42 --duration 60
 ```
 
-После завершения генерации создаётся/обновляется `fraud_manifest.json` с описанием внедрённых сценариев.
+После завершения генерации создаётся или обновляется `fraud_manifest.json` с описанием внедрённых сценариев.
+
+Для этого сценария запуска используйте корневой `main.py`. Отдельный скрипт `generator/generator.py` по умолчанию пишет в топик `fraud-events`, а потребитель проекта читает `events`. При использовании отдельного генератора задайте ему переменную окружения `KAFKA_TOPIC=events`. Если поменяли адрес Kafka или топик в `.env`, передайте те же значения в окружение генератора.
 
 ### Терминал 5 — Анализ
 
@@ -194,24 +196,26 @@ python manage.py analyze_fraud
 | Метод | Endpoint | Назначение |
 |---|---|---|
 | `GET` | `/api/alerts/` | Список инцидентов |
-| `GET` | `/api/alerts/{alert_id}/` | Детали инцидента и подграф Neo4j |
+| `GET` | `/api/alerts/{alert_id}/` | Детали инцидента, признаки и участники |
 | `POST` | `/api/alerts/{alert_id}/decision/` | Решение аналитика: `confirmed` или `rejected` |
 | `POST` | `/api/replay/` | Создать задачу Replay |
 | `GET` | `/api/replay/{task_id}/` | Получить состояние задачи Replay |
 
-Для работы с API войдите в Django Admin в браузере: http://127.0.0.1:8000/admin/ . API использует `SessionAuthentication`; для POST-запросов из браузера требуется CSRF-токен.
+Войдите через [форму входа](http://127.0.0.1:8000/accounts/login/). Для POST-запросов с Django-сессией нужен CSRF-токен.
 
-Параметры списка инцидентов:
-- `status` — фильтр по статусу;
-- `scheme` — фильтр по типу схемы;
-- `limit` — размер страницы (1–200, по умолчанию 50);
-- `offset` — смещение.
+Контракт этих маршрутов описан в [OpenAPI v1.1](schemes/api_contract_v1.1.yaml). [Спецификация в events/docs](events/docs/api_contract.yaml) охватывает более широкий набор проектируемых маршрутов. Таблица выше перечисляет маршруты, подключённые в Django.
+
+Replay запускает обнаружение за указанный период через Celery и сохраняет найденные группы в общей очереди расследований. Результат и состояние запуска доступны по ID задачи.
+
+Список инцидентов возвращается массивом. Фильтры `status` и `min_risk` можно комбинировать. При `min_risk` от 0 до 1 группы без рассчитанного риска исключаются из результата. Дополнительно поддерживаются `scheme`, `offset` и явный `limit` от 1 до 200.
 
 ## 9. Проверка и тесты
 
 ```bash
-python manage.py test
+python manage.py test api --settings=config.test_settings
 ```
+
+Команда запускает тесты реализованного API на SQLite в памяти. Docker и внешние службы для неё не нужны. В репозитории также есть отдельные наборы тестов на pytest, включая сценарии для маршрутов из расширенной спецификации.
 
 Быстрые проверки:
 ```bash
@@ -257,14 +261,15 @@ celery -A config worker -l info
 ## 12. Структура проекта
 
 ```text
-fg/
+fraud-network-detector/
 ├── api/                  # REST API, модели инцидентов, Replay task
 ├── config/               # настройки Django и Celery
 ├── events/               # события, Consumer, PostgreSQL sink, Neo4j, detection
 ├── schemes/              # схемы и документация
 ├── templates/             # Django templates
 ├── docker-compose.yml     # инфраструктура
-├── main.py                # генератор тестовых событий
+├── generator/            # отдельный генератор и его тесты
+├── main.py               # генератор для запуска с потребителем проекта
 ├── manage.py
 ├── requirements.txt
 ├── .env.example

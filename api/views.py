@@ -13,7 +13,7 @@ from .serializers import (
     ReplayCreateSerializer,
     ReplayRunSerializer,
 )
-from .services import get_alert_graph, record_decision
+from .services import record_decision
 
 
 class AlertListView(APIView):
@@ -30,20 +30,26 @@ class AlertListView(APIView):
         if scheme:
             queryset = queryset.filter(scheme=scheme)
 
+        minimum = request.query_params.get("min_risk")
+        if minimum is not None:
+            try:
+                minimum = float(minimum)
+            except ValueError:
+                return Response({"detail": "min_risk должен быть числом от 0 до 1."}, status=status.HTTP_400_BAD_REQUEST)
+            if not 0 <= minimum <= 1:
+                return Response({"detail": "min_risk должен быть числом от 0 до 1."}, status=status.HTTP_400_BAD_REQUEST)
+            queryset = queryset.filter(risk_score__gte=minimum, risk_score__lte=1)
+
+        limit_value = request.query_params.get("limit")
         try:
-            limit = min(max(int(request.query_params.get("limit", 50)), 1), 200)
+            limit = min(max(int(limit_value), 1), 200) if limit_value is not None else None
             offset = max(int(request.query_params.get("offset", 0)), 0)
         except ValueError:
             return Response({"detail": "limit и offset должны быть целыми числами."}, status=status.HTTP_400_BAD_REQUEST)
 
-        total = queryset.count()
-        items = queryset[offset:offset + limit]
-        return Response({
-            "count": total,
-            "limit": limit,
-            "offset": offset,
-            "results": AlertShortSerializer(items, many=True).data,
-        })
+        end = offset + limit if limit is not None else None
+        items = queryset.order_by("-created_at", "-pk")[offset:end]
+        return Response(AlertShortSerializer(items, many=True).data)
 
 
 class AlertDetailView(APIView):
@@ -51,14 +57,7 @@ class AlertDetailView(APIView):
 
     def get(self, request, alert_id):
         alert = get_object_or_404(FraudAlert, alert_id=alert_id)
-        data = AlertFullSerializer(alert).data
-        try:
-            data["graph"] = get_alert_graph(alert)
-        except Exception:
-            # Не маскируем проблему как 404: запись инцидента остаётся доступной,
-            # а отсутствие графового хранилища явно отражается в ответе.
-            return Response({"detail": "Не удалось получить подграф из Neo4j."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        return Response(data)
+        return Response(AlertFullSerializer(alert).data)
 
 
 class AlertDecisionView(APIView):
@@ -68,18 +67,13 @@ class AlertDecisionView(APIView):
         alert = get_object_or_404(FraudAlert, alert_id=alert_id)
         serializer = AlertDecisionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        decision = record_decision(
+        record_decision(
             alert=alert,
             analyst=request.user,
             status=serializer.validated_data["status"],
             comment=serializer.validated_data.get("comment", ""),
         )
-        return Response({
-            "id": alert.alert_id,
-            "status": decision.status,
-            "decision_id": decision.pk,
-            "created_at": decision.created_at,
-        }, status=status.HTTP_200_OK)
+        return Response({"status": "success", "message": "Решение сохранено"}, status=status.HTTP_200_OK)
 
 
 class ReplayCreateView(APIView):

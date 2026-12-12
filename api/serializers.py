@@ -1,10 +1,17 @@
+import math
+
 from rest_framework import serializers
 
-from .models import FraudAlert, FraudAlertDecision, ReplayRun
+from .models import FraudAlert, ReplayRun
 
 
 class AlertShortSerializer(serializers.ModelSerializer):
     id = serializers.CharField(source="alert_id", read_only=True)
+    risk_score = serializers.SerializerMethodField()
+
+    def get_risk_score(self, alert):
+        score = alert.risk_score
+        return score if score is not None and 0 <= score <= 1 else None
 
     class Meta:
         model = FraudAlert
@@ -12,8 +19,34 @@ class AlertShortSerializer(serializers.ModelSerializer):
 
 
 class AlertFullSerializer(AlertShortSerializer):
+    features = serializers.SerializerMethodField()
+    participants = serializers.SerializerMethodField()
+
     class Meta(AlertShortSerializer.Meta):
-        fields = AlertShortSerializer.Meta.fields + ("features", "participants")
+        fields = ("id", "risk_score", "status", "features", "participants")
+
+    def get_features(self, alert):
+        features = []
+        for feature in alert.features or []:
+            weight = feature.get("weight")
+            if type(weight) not in (int, float) or not math.isfinite(weight):
+                weight = None
+            features.append({
+                "name": feature["name"],
+                "weight": weight,
+                "description": feature["description"],
+            })
+        return features
+
+    def get_participants(self, alert):
+        roles = ("organizer", "transit", "victim")
+        return [
+            {
+                "client_id": participant["client_id"],
+                "role": participant.get("role") if participant.get("role") in roles else None,
+            }
+            for participant in alert.participants or []
+        ]
 
 
 class AlertDecisionSerializer(serializers.Serializer):

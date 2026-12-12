@@ -18,8 +18,8 @@ paths:
           schema: { type: string }
         - name: min_risk
           in: query
-          description: Фильтр по минимальному риску (от 0 до 1)
-          schema: { type: number }
+          description: Фильтр по минимальному риску. Группы без оценки исключаются.
+          schema: { type: number, minimum: 0, maximum: 1 }
       responses:
         '200':
           description: Успешный ответ
@@ -266,7 +266,7 @@ components:
       type: object
       properties:
         id: { type: string }
-        risk_score: { type: number }
+        risk_score: { type: number, minimum: 0, maximum: 1, nullable: true }
         status: { type: string, enum: [new, in_review, confirmed, rejected] }
         reason: { type: string }
         created_at: { type: string, format: date-time }
@@ -275,7 +275,7 @@ components:
       type: object
       properties:
         id: { type: string }
-        risk_score: { type: number }
+        risk_score: { type: number, minimum: 0, maximum: 1, nullable: true }
         status: { type: string }
         features:
           type: array
@@ -283,7 +283,7 @@ components:
             type: object
             properties:
               name: { type: string }
-              weight: { type: number }
+              weight: { type: number, nullable: true }
               description: { type: string }
         participants:
           type: array
@@ -291,7 +291,7 @@ components:
             type: object
             properties:
               client_id: { type: string }
-              role: { type: string }
+              role: { type: string, enum: [organizer, transit, victim, null], nullable: true }
 
     Transaction:
       type: object

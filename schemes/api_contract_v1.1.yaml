@@ -17,33 +17,30 @@ paths:
           name: status
           schema: { type: string, enum: [new, in_review, confirmed, rejected] }
         - in: query
+          name: min_risk
+          schema: { type: number, minimum: 0, maximum: 1 }
+        - in: query
           name: scheme
           schema: { type: string, enum: [shared_device, fast_chain, cycle_transfer] }
         - in: query
           name: limit
-          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+          schema: { type: integer, minimum: 1, maximum: 200 }
         - in: query
           name: offset
           schema: { type: integer, minimum: 0, default: 0 }
       responses:
         '200':
-          description: Страница инцидентов
+          description: Список инцидентов
           content:
             application/json:
               schema:
-                type: object
-                required: [count, limit, offset, results]
-                properties:
-                  count: { type: integer }
-                  limit: { type: integer }
-                  offset: { type: integer }
-                  results:
-                    type: array
-                    items: { $ref: '#/components/schemas/AlertShort' }
-        '401': { description: Требуется вход }
+                type: array
+                items: { $ref: '#/components/schemas/AlertShort' }
+        '400': { description: Ошибка фильтрации }
+        '403': { description: Требуется вход }
   /alerts/{id}/:
     get:
-      summary: Детали инцидента и графовый подграф
+      summary: Детали инцидента
       parameters:
         - $ref: '#/components/parameters/AlertId'
       responses:
@@ -53,7 +50,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AlertFull' }
         '404': { description: Инцидент не найден }
-        '503': { description: Neo4j недоступен или подграф не получен }
   /alerts/{id}/decision/:
     post:
       summary: Зафиксировать решение аналитика
@@ -70,7 +66,16 @@ paths:
                 status: { type: string, enum: [confirmed, rejected] }
                 comment: { type: string, maxLength: 5000 }
       responses:
-        '200': { description: Решение сохранено, история добавлена }
+        '200':
+          description: Решение сохранено, история добавлена
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message]
+                properties:
+                  status: { type: string, enum: [success] }
+                  message: { type: string, example: Решение сохранено }
         '400': { description: Ошибка валидации; для rejected обязателен comment }
         '404': { description: Инцидент не найден }
   /replay/:
@@ -124,55 +129,42 @@ components:
   schemas:
     AlertShort:
       type: object
-      required: [id, status, reason, created_at]
+      required: [id, risk_score, status, reason, created_at]
       properties:
         id: { type: string, example: AL-001 }
         risk_score:
           type: number
           nullable: true
+          minimum: 0
+          maximum: 1
           description: NULL до появления откалиброванной оценки риска; не является ML-оценкой.
         status: { type: string, enum: [new, in_review, confirmed, rejected] }
         reason: { type: string }
         created_at: { type: string, format: date-time }
     AlertFull:
-      allOf:
-        - $ref: '#/components/schemas/AlertShort'
-        - type: object
-          properties:
-            features:
-              type: array
-              items:
-                type: object
-                properties:
-                  name: { type: string }
-                  description: { type: string }
-            participants:
-              type: array
-              items:
-                type: object
-                properties:
-                  client_id: { type: string }
-                  role: { type: string }
-            graph:
-              type: object
-              properties:
-                nodes:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      id: { type: string }
-                      type: { type: string, enum: [client, account, device] }
-                      label: { type: string }
-                edges:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      id: { type: string }
-                      source: { type: string }
-                      target: { type: string }
-                      type: { type: string }
+      type: object
+      required: [id, risk_score, status, features, participants]
+      properties:
+        id: { type: string }
+        risk_score: { type: number, minimum: 0, maximum: 1, nullable: true }
+        status: { type: string, enum: [new, in_review, confirmed, rejected] }
+        features:
+          type: array
+          items:
+            type: object
+            required: [name, weight, description]
+            properties:
+              name: { type: string }
+              weight: { type: number, nullable: true }
+              description: { type: string }
+        participants:
+          type: array
+          items:
+            type: object
+            required: [client_id, role]
+            properties:
+              client_id: { type: string }
+              role: { type: string, enum: [organizer, transit, victim, null], nullable: true }
     ReplayRun:
       type: object
       properties:
