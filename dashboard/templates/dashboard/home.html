@@ -1,0 +1,10 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Главная · Fraud Graph{% endblock %}
+{% block content %}
+  <div class="page-head"><h1>Мониторинг операций</h1></div>
+  {% include "dashboard/stats.html" %}
+  <section class="card section">
+    <div class="section-head"><h2>Последние расследования</h2><a class="button primary" href="{% url 'dashboard:investigations' %}">Все расследования</a></div>
+    {% include "dashboard/case_table.html" with rows=recent %}
+  </section>
+{% endblock %}

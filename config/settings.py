@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "events",
     "rest_framework",
     "api",
+    "dashboard",
 ]
 
 MIDDLEWARE = [
@@ -78,7 +79,8 @@ LANGUAGE_CODE = "ru-ru"
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 KAFKA = {
@@ -106,7 +108,7 @@ REST_FRAMEWORK = {
 }
 
 LOGIN_URL = "/accounts/login/"
-LOGIN_REDIRECT_URL = "/admin/"
+LOGIN_REDIRECT_URL = "dashboard:home"
 LOGOUT_REDIRECT_URL = "/accounts/login/"
 
 CELERY_BROKER_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")

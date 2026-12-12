@@ -1,0 +1,41 @@
+{% load static %}
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Fraud Graph{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'fraud_graph/app.css' %}">
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+  <a class="skip" href="#main">К содержанию</a>
+  {% if user.is_authenticated %}
+  {% with section=request.resolver_match.url_name %}
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="{% url 'dashboard:home' %}"><span class="mark" aria-hidden="true">F</span> Fraud Graph</a>
+      <nav aria-label="Разделы">
+        <a href="{% url 'dashboard:home' %}"{% if section == 'home' %} aria-current="page"{% endif %}>Главная</a>
+        <a href="{% url 'dashboard:investigations' %}"{% if section == 'investigations' or section == 'investigation' or section == 'decision' %} aria-current="page"{% endif %}>Расследования</a>
+        <a href="{% url 'dashboard:analytics' %}"{% if section == 'analytics' %} aria-current="page"{% endif %}>Аналитика</a>
+        <a href="{% url 'dashboard:transactions' %}"{% if section == 'transactions' or section == 'transaction_detail' %} aria-current="page"{% endif %}>Транзакции</a>
+      </nav>
+      <div class="user-card"><span>{{ user.get_full_name|default:user.get_username }}</span>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="text-button">Выйти</button></form>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar"><nav aria-label="Текущая страница"><a href="{% url 'dashboard:home' %}">Мониторинг операций</a>{% block crumbs %}{% endblock %}</nav></header>
+      <main class="content" id="main">
+        {% for message in messages %}<p role="status" class="notice">{{ message }}</p>{% endfor %}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+  {% endwith %}
+  {% else %}
+    <main class="login-layout" id="main">{% block anonymous %}{% endblock %}</main>
+  {% endif %}
+</body>
+</html>

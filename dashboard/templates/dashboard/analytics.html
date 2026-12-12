@@ -1,0 +1,47 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+{% block title %}Аналитика · Fraud Graph{% endblock %}
+{% block crumbs %}<span aria-hidden="true">/</span><span>Аналитика</span>{% endblock %}
+{% block scripts %}<script defer src="{% static 'fraud_graph/analytics.js' %}"></script>{% endblock %}
+{% block content %}
+  <div class="page-head"><h1>Аналитика</h1></div>
+  <form method="get" class="card filters period" aria-label="Период отчёта">
+    {% include "dashboard/filter_fields.html" %}
+    <div class="actions"><a class="button" href="{% url 'dashboard:analytics' %}">Сбросить</a><button class="button primary">Обновить</button></div>
+  </form>
+  {% if series %}
+    {% include "dashboard/stats.html" %}
+    <div class="reports">
+      <section class="card chart-card flow">
+        <h2>Интенсивность потока</h2>
+        <ul class="chart-key"><li><i class="line-key" aria-hidden="true"></i>Переводы по дням</li></ul>
+        <div id="chart-flow" class="chart"></div>
+        <noscript><p>Для интерактивного графика нужен JavaScript.</p></noscript>
+      </section>
+      <section class="card chart-card">
+        <h2>Технические показатели</h2>
+        <dl class="metric-list">{% for label, amount in metrics %}
+          <div><dt>{{ label }}</dt><dd>{{ amount|default_if_none:"Нет данных" }}</dd></div>
+        {% endfor %}</dl>
+      </section>
+      <section class="card chart-card">
+        <h2>Распределение по риску</h2>
+        <ul class="bars">{% for label, code, count in risk_counts %}<li data-count="{{ count }}"><span><i class="risk-dot {{ code }}" aria-hidden="true"></i>{{ label }}</span><strong>{{ count }}</strong><div class="bar-track" aria-hidden="true"><div class="{{ code }}"></div></div></li>{% endfor %}</ul>
+      </section>
+      <section class="card chart-card">
+        <h2>Типы схем</h2>
+        <ul class="bars">{% for label, count in schemes %}<li data-count="{{ count }}"><span>{{ label }}</span><strong>{{ count }}</strong><div class="bar-track" aria-hidden="true"><div></div></div></li>{% empty %}<li>За выбранный период групп нет.</li>{% endfor %}</ul>
+      </section>
+      <section class="card chart-card dynamics">
+        <h2>Динамика расследований</h2>
+        <ul class="chart-key">
+          <li><i class="line-key confirm" aria-hidden="true"></i>Подтверждения</li>
+          <li><i class="line-key reject" aria-hidden="true"></i>Отклонения</li>
+          <li><i class="line-key active" aria-hidden="true"></i>Открытые группы по дате обнаружения</li>
+        </ul>
+        <div id="chart-dynamics" class="chart"></div>
+      </section>
+    </div>
+    {{ series|json_script:"analytics-series" }}
+  {% endif %}
+{% endblock %}

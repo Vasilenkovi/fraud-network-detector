@@ -1,0 +1,16 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Расследования · Fraud Graph{% endblock %}
+{% block crumbs %}<span aria-hidden="true">/</span><span>Расследования</span>{% endblock %}
+{% block content %}
+  <div class="page-head"><h1>Расследования</h1><a class="button" href="{% url 'dashboard:investigations' %}{% if page_query %}?{{ page_query }}{% endif %}">Обновить</a></div>
+  {% include "dashboard/stats.html" %}
+  <form method="get" class="card filters" aria-label="Фильтры расследований">
+    {% include "dashboard/filter_fields.html" %}
+    <div class="actions"><a class="button" href="{% url 'dashboard:investigations' %}">Сбросить</a><button class="button primary">Применить фильтры</button></div>
+  </form>
+  <section class="card section">
+    <div class="section-head"><h2>Очередь групп</h2><span class="muted">Найдено {{ page.paginator.count }}</span></div>
+    {% include "dashboard/case_table.html" with rows=page_rows %}
+    {% include "dashboard/pagination.html" %}
+  </section>
+{% endblock %}

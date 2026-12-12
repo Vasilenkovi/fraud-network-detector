@@ -1,0 +1,18 @@
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">ID группы</th><th scope="col">Тип схемы</th><th scope="col">Участники</th><th scope="col">Риск</th><th scope="col">Обнаружено</th><th scope="col">Статус</th></tr></thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <th scope="row"><a href="{% url 'dashboard:investigation' row.alert.alert_id %}">{{ row.alert.alert_id }}</a></th>
+      <td>{{ row.scheme }}</td><td>{{ row.participants }}</td>
+      <td><span class="risk {{ row.risk_class }}">{% if row.risk_percent is not None %}{{ row.risk_percent|floatformat:"-1" }} · {% endif %}{{ row.risk }}</span></td>
+      <td>{{ row.alert.created_at|date:"d.m.Y H:i" }}</td>
+      <td><span class="status {{ row.alert.status }}">{{ row.alert.get_status_display }}</span></td>
+    </tr>
+    {% empty %}
+    <tr><td class="empty" colspan="6">Расследования не найдены.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>

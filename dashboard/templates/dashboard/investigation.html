@@ -1,0 +1,101 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+{% block title %}{{ alert.alert_id }} · Fraud Graph{% endblock %}
+{% block crumbs %}<span aria-hidden="true">/</span><a href="{% url 'dashboard:investigations' %}">Расследования</a><span aria-hidden="true">/</span><span>Граф связей</span>{% endblock %}
+{% block scripts %}
+  <script defer src="{% static 'fraud_graph/vendor/cytoscape.min.js' %}"></script>
+  <script defer src="{% static 'fraud_graph/graph.js' %}"></script>
+{% endblock %}
+{% block content %}
+  <header class="case-head card">
+    <div><h1>{{ alert.alert_id }}</h1><span class="muted">{{ scheme }}</span></div>
+    <span class="status {{ alert.status }}">{{ alert.get_status_display }}</span>
+    <time datetime="{{ alert.created_at|date:'c' }}">{{ alert.created_at|date:"d.m.Y H:i" }}</time>
+  </header>
+  <div class="case-layout" id="case-graph" data-url="{% url 'investigation-graph' %}" data-alert-id="{{ alert.alert_id }}" data-login="{% url 'login' %}?next={{ request.path|urlencode }}">
+    <section class="graph-card card" aria-labelledby="graph-title">
+      <div class="section-head"><h2 id="graph-title">Граф связей</h2><a class="small-link" href="{% url 'dashboard:investigations' %}">К очереди</a></div>
+      <form class="graph-tools" id="graph-filters" aria-label="Управление графом">
+        <div class="zoom" aria-label="Масштаб">
+          <button type="button" class="button" id="zoom-out" aria-label="Уменьшить масштаб">−</button>
+          <button type="button" class="button" id="zoom-in" aria-label="Увеличить масштаб">+</button>
+          <output id="zoom-level" aria-label="Текущий масштаб">100%</output>
+          <button type="button" class="button" id="fit-graph">Вписать</button>
+        </div>
+        <div class="branch-control">
+          <label for="max-branches">Ветки</label>
+          <input type="number" name="max_branches" id="max-branches" min="1" max="{{ max_branches }}" value="{{ default_branches }}" required>
+          <button class="button primary" type="submit">Показать</button>
+          <button class="button" type="button" id="reset-graph">Сбросить</button>
+        </div>
+        <details class="graph-filter">
+          <summary>Видимость</summary>
+          <div class="popover card">
+            <fieldset><legend>Типы объектов</legend>
+              {% for kind, label in nodes %}<label><input type="checkbox" name="node_type" value="{{ kind }}" checked> {{ label }}</label>{% endfor %}
+            </fieldset>
+            <fieldset><legend>Типы связей</legend>
+              {% for kind, label in edges %}<label><input type="checkbox" name="edge_type" value="{{ kind }}" checked> {{ label }}</label>{% endfor %}
+            </fieldset>
+            <button type="button" id="apply-visibility" class="button primary">Применить</button>
+          </div>
+        </details>
+      </form>
+      <p class="graph-state" id="graph-state" role="status">Загрузка графа…</p>
+      <noscript><p class="graph-state">Для интерактивного графа нужен JavaScript.</p></noscript>
+      <div id="graph-canvas" aria-label="Рабочая область графа"></div>
+      <div class="graph-foot">
+        <details class="legend" open>
+          <summary>Легенда</summary>
+          <ul>
+          {% for kind, label in nodes %}<li><i class="node-symbol {{ kind }}" aria-hidden="true"></i>{{ label }}</li>{% endfor %}
+          {% for kind, label in edges %}<li><i class="edge-symbol {{ kind }}" aria-hidden="true"></i>{{ label }}</li>{% endfor %}
+          </ul>
+        </details>
+        <details class="node-list"><summary>Вершины списком</summary><ul id="graph-node-list"></ul></details>
+      </div>
+    </section>
+    <aside class="case-inspector" aria-label="Карточка расследования">
+      <section class="card risk-card">
+        <h2>Оценка риска</h2>
+        {% if risk_percent is not None %}<p class="risk-score {{ risk_class }}">{{ risk_percent|floatformat:"-1" }}<span>/100</span></p>{% endif %}
+        <p class="risk {{ risk_class }}">{{ risk }}</p>
+      </section>
+      <section class="card inspector-card">
+        <h2>Почему выявлено</h2><p>{{ alert.reason }}</p>
+        {% if alert.features %}<ul class="plain-list">{% for feature in alert.features %}<li>{{ feature.description|default:feature.name }}</li>{% endfor %}</ul>{% endif %}
+      </section>
+      <section class="card inspector-card" id="node-details" aria-labelledby="node-title">
+        <h2 id="node-title">Выбранная вершина</h2>
+        <p id="node-placeholder">Выберите вершину графа.</p>
+        <div id="node-fields" hidden>
+          <dl><div><dt>Тип</dt><dd id="node-type"></dd></div><div><dt>Идентификатор</dt><dd id="node-id"></dd></div></dl>
+          <h3>Связи на графе <span id="node-degree"></span></h3>
+          <ul id="node-neighbors" class="plain-list"></ul>
+        </div>
+      </section>
+      <details class="card inspector-card">
+        <summary>Участники ({{ participants }})</summary>
+        <ul class="plain-list">{% for participant in alert.participants %}<li>{{ participant.client_id }} · {{ participant.role }}</li>{% empty %}<li>Участники не указаны.</li>{% endfor %}</ul>
+      </details>
+      <details class="card inspector-card">
+        <summary>Связанные переводы</summary>
+        <ul class="plain-list">{% for operation in operations %}<li><a href="{% url 'dashboard:transaction_detail' operation.seq %}">{{ operation.date|date:"d.m.Y H:i" }}</a> · {{ operation.amount|default_if_none:"—" }} {{ operation.currency|default_if_none:"" }}</li>{% empty %}<li>Связанных переводов нет.</li>{% endfor %}</ul>
+      </details>
+      <details class="card inspector-card">
+        <summary>История решений</summary>
+        <ul class="plain-list">{% for item in decisions %}<li><strong>{{ item.get_status_display }}</strong> · {{ item.analyst.get_username }} · {{ item.created_at|date:"d.m.Y H:i" }}{% if item.comment %}<p>{{ item.comment }}</p>{% endif %}</li>{% empty %}<li>Решений пока нет.</li>{% endfor %}</ul>
+      </details>
+      <section class="card inspector-card">
+        <h2>Решение аналитика</h2>
+        <form method="post" action="{% url 'dashboard:decision' alert.alert_id %}">
+          {% csrf_token %}
+          {{ form.non_field_errors }}{{ form.status.errors }}
+          <label for="{{ form.comment.id_for_label }}">Комментарий</label>
+          {{ form.comment }}{{ form.comment.errors }}
+          <div class="actions"><button class="button primary" name="status" value="confirmed">Подтвердить</button><button class="button" name="status" value="rejected">Отклонить</button></div>
+        </form>
+      </section>
+    </aside>
+  </div>
+{% endblock %}

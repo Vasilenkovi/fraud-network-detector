@@ -1,0 +1,30 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Перевод · Fraud Graph{% endblock %}
+{% block crumbs %}<span aria-hidden="true">/</span><a href="{% url 'dashboard:transactions' %}">Транзакции</a><span aria-hidden="true">/</span><span>Перевод</span>{% endblock %}
+{% block content %}
+  <div class="page-head"><h1>Перевод</h1><a class="button" href="{% url 'dashboard:transactions' %}">К реестру</a></div>
+  <div class="transaction-layout">
+    <section class="card inspector-card">
+      <h2>Детали операции</h2>
+      <p class="risk-score">{{ operation.amount|default_if_none:"—" }} <span>{{ operation.currency|default_if_none:"" }}</span></p>
+      <dl>
+        <div><dt>ID события</dt><dd>{{ operation.id }}</dd></div>
+        <div><dt>Дата и время</dt><dd>{{ operation.date|date:"d.m.Y H:i:s" }}</dd></div>
+        <div><dt>Клиент</dt><dd>{{ operation.client }}</dd></div>
+        <div><dt>Счёт отправителя</dt><dd>{{ operation.sender }}</dd></div>
+        <div><dt>Счёт получателя</dt><dd>{{ operation.recipient|default_if_none:"—" }}</dd></div>
+        <div><dt>Канал операции</dt><dd>{{ operation.channel|default_if_none:"—" }}</dd></div>
+        <div><dt>Источник события</dt><dd>{{ operation.source }}</dd></div>
+      </dl>
+    </section>
+    <section class="card inspector-card">
+      <h2>Связанное расследование</h2>
+      {% if operation.alert_id %}
+      <p><a href="{% url 'dashboard:investigation' operation.alert_id %}">{{ operation.alert_id }}</a> · {{ operation.status }}</p>
+      <p class="risk {{ operation.risk_class }}">{{ operation.risk }}</p>
+      {% else %}
+      <p>Связанных расследований нет.</p>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Транзакции · Fraud Graph{% endblock %}
+{% block crumbs %}<span aria-hidden="true">/</span><span>Транзакции</span>{% endblock %}
+{% block content %}
+  <div class="page-head"><h1>Транзакции</h1>
+    <div class="actions">
+      <a class="button" href="{% url 'dashboard:transactions' %}{% if export_query %}?{{ export_query }}{% endif %}">Обновить</a>
+      <a class="button primary" href="{% url 'dashboard:transaction_export' %}{% if export_query %}?{{ export_query }}{% endif %}">Экспорт CSV</a>
+    </div>
+  </div>
+  <form method="get" class="card filters" aria-label="Фильтры транзакций">
+    {% include "dashboard/filter_fields.html" %}
+    <div class="actions"><a class="button" href="{% url 'dashboard:transactions' %}">Сбросить</a><button class="button primary">Применить фильтры</button></div>
+  </form>
+  <section class="card section">
+    <div class="section-head"><h2>Реестр переводов</h2><span class="muted">Найдено {{ page.paginator.count }}</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Дата и время</th><th scope="col">Отправитель</th><th scope="col">Получатель</th><th scope="col">Сумма</th><th scope="col">Операция</th><th scope="col">Канал</th><th scope="col">Расследование</th><th scope="col">Риск</th></tr></thead>
+        <tbody>
+          {% for operation in page_rows %}
+          <tr>
+            <th scope="row"><a href="{% url 'dashboard:transaction_detail' operation.seq %}">{{ operation.date|date:"d.m.Y H:i:s" }}</a></th>
+            <td><span class="id-cell" title="{{ operation.sender }}">{{ operation.sender }}</span></td>
+            <td><span class="id-cell" title="{{ operation.recipient|default_if_none:'—' }}">{{ operation.recipient|default_if_none:"—" }}</span></td>
+            <td class="nowrap">{{ operation.amount|default_if_none:"—" }} {{ operation.currency|default_if_none:"" }}</td>
+            <td>{{ operation.operation }}</td><td>{{ operation.channel|default_if_none:"—" }}</td>
+            <td>{% if operation.alert_id %}<a href="{% url 'dashboard:investigation' operation.alert_id %}">{{ operation.status }}</a>{% else %}—{% endif %}</td>
+            <td><span class="risk {{ operation.risk_class }}">{{ operation.risk }}</span></td>
+          </tr>
+          {% empty %}
+          <tr><td class="empty" colspan="8">Переводы не найдены.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "dashboard/pagination.html" %}
+  </section>
+{% endblock %}

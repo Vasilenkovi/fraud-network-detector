@@ -1,20 +1,19 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Вход аналитика — FraudGraph</title>
-</head>
-<body>
-  <main>
-    <h1>Вход в Anti-Fraud</h1>
-    {% if form.errors %}<p>Неверное имя пользователя или пароль.</p>{% endif %}
+{% extends "dashboard/base.html" %}
+{% block title %}Вход в Fraud Graph{% endblock %}
+{% block anonymous %}
+  <section class="login card">
+    <div class="brand"><span class="mark" aria-hidden="true">F</span> Fraud Graph</div>
+    <h1>Вход в систему</h1>
     <form method="post">
       {% csrf_token %}
-      {{ form.as_p }}
-      <input type="hidden" name="next" value="{{ next }}">
-      <button type="submit">Войти</button>
+      {{ form.non_field_errors }}
+      {% for field in form %}
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {{ field.errors }}
+      {% endfor %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      <button class="button primary">Войти</button>
     </form>
-  </main>
-</body>
-</html>
+  </section>
+{% endblock %}

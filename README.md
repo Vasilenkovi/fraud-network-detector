@@ -67,7 +67,8 @@ docker compose ps
 
 Веб-интерфейсы:
 - Neo4j Browser: http://localhost:7474
-- Django: http://127.0.0.1:8000/admin/
+- Веб-интерфейс Fraud Graph: http://127.0.0.1:8000/
+- Администрирование Django: http://127.0.0.1:8000/admin/
 
 Neo4j для локальной конфигурации:
 - пользователь: `neo4j`
@@ -121,7 +122,7 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Админ-панель: http://127.0.0.1:8000/admin/
+Откройте [веб-интерфейс](http://127.0.0.1:8000/) и войдите под учётной записью, созданной через `createsuperuser`. Главная, расследования, аналитика и реестр переводов читают данные проекта. В карточке расследования браузер запрашивает `GET /api/graph/?alert_id=...`. Если Neo4j недоступен, карточку и решение аналитика всё равно можно открыть. Для выдачи статики через WSGI или ASGI соберите её командой `python manage.py collectstatic` и настройте веб-сервер на выдачу каталога `staticfiles/`.
 
 ### Терминал 2 — Celery Worker
 
@@ -221,10 +222,10 @@ Replay запускает обнаружение за указанный пер�
 ## 9. Проверка и тесты
 
 ```bash
-python manage.py test api --settings=config.test_settings
+python manage.py test api dashboard --settings=config.test_settings
 ```
 
-Команда запускает тесты реализованного API на SQLite в памяти. Docker и внешние службы для неё не нужны. В репозитории также есть отдельные наборы тестов на pytest, включая сценарии для маршрутов из расширенной спецификации.
+Команда запускает тесты реализованного API и страниц на SQLite в памяти. Docker и внешние службы для неё не нужны. В репозитории также есть отдельные наборы тестов на pytest, включая сценарии для маршрутов из расширенной спецификации.
 
 Быстрые проверки:
 ```bash
@@ -272,6 +273,7 @@ celery -A config worker -l info
 ```text
 fraud-network-detector/
 ├── api/                  # REST API, модели инцидентов, Replay task
+├── dashboard/            # шаблоны, статика и страницы
 ├── config/               # настройки Django и Celery
 ├── events/               # события, Consumer, PostgreSQL sink, Neo4j, detection
 ├── schemes/              # схемы и документация
