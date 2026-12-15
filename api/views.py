@@ -105,3 +105,22 @@ class ReplayDetailView(APIView):
     def get(self, request, task_id):
         run = get_object_or_404(ReplayRun, pk=task_id)
         return Response(ReplayRunSerializer(run).data)
+
+
+class ReplayStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, task_id):
+        run = get_object_or_404(ReplayRun, pk=task_id)
+        state = ReplayRun.Status
+        # The worker reports milestones, not individual event percentages.
+        progress, label = {
+            state.QUEUED: (0, "running"),
+            state.RUNNING: (1, "running"),
+            state.SUCCEEDED: (100, "completed"),
+            state.FAILED: (0, "failed"),
+        }[run.status]
+        result = {}
+        if run.status == state.SUCCEEDED:
+            result["found_groups"] = run.result.get("found_groups")
+        return Response({"progress": progress, "status": label, "result": result})
