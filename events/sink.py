@@ -2,7 +2,8 @@ import logging
 from typing import List
 from django.db import transaction, close_old_connections
 from .contracts import EventSink, IncomingEvent, Rejection, SaveResult
-from .models import EventLog, RejectedEvent
+from django.db.models import F
+from .models import EventLog, IngestionCounter, RejectedEvent
 from .neo4j_client import Neo4jGraphClient
 
 logger = logging.getLogger('events')
@@ -58,6 +59,9 @@ class DjangoEventSink(EventSink):
                 self.graph_client.sync_batch(new_incoming_events)
 
             duplicates = len(events) - inserted
+            if duplicates:
+                counter, _ = IngestionCounter.objects.get_or_create(name="duplicates")
+                IngestionCounter.objects.filter(pk=counter.pk).update(total=F("total") + duplicates)
             logger.info(f"Сохранено в БД и Neo4j: {inserted}, дубликатов отброшено: {duplicates}")
             return SaveResult(inserted, duplicates)
 
