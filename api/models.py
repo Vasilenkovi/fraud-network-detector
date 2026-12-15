@@ -63,3 +63,14 @@ class ReplayRun(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+
+
+class RuleThreshold(models.Model):
+    DEFAULTS = {"shared_device": 3, "fast_chain_seconds": 2}
+    rule_name = models.CharField(max_length=64, primary_key=True)
+    value = models.PositiveIntegerField()
+
+    @classmethod
+    def current(cls):
+        values = cls.objects.filter(pk__in=cls.DEFAULTS.keys()).values_list("pk", "value")
+        return {**cls.DEFAULTS, **dict(values)}
