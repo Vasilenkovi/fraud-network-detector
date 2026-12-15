@@ -2,11 +2,17 @@
 {% block title %}Расследования · Fraud Graph{% endblock %}
 {% block crumbs %}<span aria-hidden="true">/</span><span>Расследования</span>{% endblock %}
 {% block content %}
-  <div class="page-head"><h1>Расследования</h1><a class="button" href="{% url 'dashboard:investigations' %}{% if page_query %}?{{ page_query }}{% endif %}">Обновить</a></div>
+  <div class="page__head"><h1 class="page__title">Расследования</h1><a class="btn btn--lg btn--dark" href="{% url 'dashboard:investigations' %}{% if page_query %}?{{ page_query }}{% endif %}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7" stroke-linecap="round"/><path d="M13 2.5v3h-3" stroke-linecap="round" stroke-linejoin="round"/></svg>Обновить</a></div>
   {% include "dashboard/stats.html" %}
   <form method="get" class="card filters" aria-label="Фильтры расследований">
     {% include "dashboard/filter_fields.html" %}
-    <div class="actions"><a class="button" href="{% url 'dashboard:investigations' %}">Сбросить</a><button class="button primary">Применить фильтры</button></div>
+    <div class="actions">
+      <label for="id_risk_min">Минимальный риск, %</label>
+      {{ form.risk_min }}
+      <input type="range" min="0" max="100" value="{{ form.risk_min.value|default:'0' }}" class="range" aria-label="Минимальный риск">
+      <a class="btn btn--muted" href="{% url 'dashboard:investigations' %}">Сбросить</a><button class="btn btn--dark">Применить фильтры</button>
+    </div>
+    {{ form.risk_min.errors }}
   </form>
   <section class="card section">
     <div class="section-head"><h2>Очередь групп</h2><span class="muted">Найдено {{ page.paginator.count }}</span></div>

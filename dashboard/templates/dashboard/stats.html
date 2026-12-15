@@ -1,5 +1,5 @@
 <dl class="stats">
   {% for label, amount in stats %}
-    <div class="card"><dt>{{ label }}</dt><dd>{{ amount }}</dd></div>
+    <div class="stat"><dt class="stat__label">{{ label }}</dt><dd class="stat__value">{{ amount }}</dd></div>
   {% endfor %}
 </dl>

@@ -74,6 +74,19 @@
     { label: "Отклонения", style: "reject", values: data.rejected },
     { label: "Открытые группы", style: "active", values: data.open },
   ]);
+  const risks = [...document.querySelectorAll(".risk-list [data-count]")];
+  const total = risks.reduce((sum, item) => sum + Number(item.dataset.count), 0);
+  document.querySelector(".donut__total").textContent = total;
+  if (total) {
+    let angle = 0;
+    const segments = risks.map(item => {
+      const color = getComputedStyle(item.querySelector(".risk-dot")).backgroundColor;
+      const start = angle;
+      angle += Number(item.dataset.count) / total * 360;
+      return `${color} ${start}deg ${angle}deg`;
+    });
+    document.querySelector(".donut__chart").style.background = `conic-gradient(${segments.join(",")})`;
+  }
   document.querySelectorAll(".bars").forEach(list => {
     const bars = [...list.querySelectorAll("[data-count]")];
     const max = Math.max(1, ...bars.map(item => Number(item.dataset.count)));

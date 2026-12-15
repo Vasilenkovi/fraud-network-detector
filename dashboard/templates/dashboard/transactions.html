@@ -2,38 +2,49 @@
 {% block title %}Транзакции · Fraud Graph{% endblock %}
 {% block crumbs %}<span aria-hidden="true">/</span><span>Транзакции</span>{% endblock %}
 {% block content %}
-  <div class="page-head"><h1>Транзакции</h1>
+  <div class="page__head"><h1 class="page__title">Список транзакций</h1>
     <div class="actions">
-      <a class="button" href="{% url 'dashboard:transactions' %}{% if export_query %}?{{ export_query }}{% endif %}">Обновить</a>
-      <a class="button primary" href="{% url 'dashboard:transaction_export' %}{% if export_query %}?{{ export_query }}{% endif %}">Экспорт CSV</a>
+      <a class="btn btn--lg btn--dark" href="{% url 'dashboard:transactions' %}{% if export_query %}?{{ export_query }}{% endif %}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7" stroke-linecap="round"/><path d="M13 2.5v3h-3" stroke-linecap="round" stroke-linejoin="round"/></svg>Обновить</a>
+      <a class="btn btn--lg" href="{% url 'dashboard:transaction_export' %}{% if export_query %}?{{ export_query }}{% endif %}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2.5v8m-3-3 3 3 3-3M3 10.5V13h10v-2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Экспорт CSV</a>
     </div>
   </div>
-  <form method="get" class="card filters" aria-label="Фильтры транзакций">
+  {% include "dashboard/stats.html" %}
+  <form method="get" class="tx-filters" aria-label="Фильтры транзакций">
     {% include "dashboard/filter_fields.html" %}
-    <div class="actions"><a class="button" href="{% url 'dashboard:transactions' %}">Сбросить</a><button class="button primary">Применить фильтры</button></div>
+    <div class="actions"><a class="btn btn--muted" href="{% url 'dashboard:transactions' %}">Сбросить</a><button class="btn btn--dark">Применить фильтры</button></div>
   </form>
-  <section class="card section">
-    <div class="section-head"><h2>Реестр переводов</h2><span class="muted">Найдено {{ page.paginator.count }}</span></div>
+  <div class="tx-layout">
+  <section class="registry">
+    <div class="registry__bar"><h2 class="registry__title">Реестр переводов</h2><span class="muted">Найдено {{ page.paginator.count }}</span><span class="registry__selected">Выбрано <span data-selected-count>0</span></span></div>
     <div class="table-wrap">
-      <table>
-        <thead><tr><th scope="col">Дата и время</th><th scope="col">Отправитель</th><th scope="col">Получатель</th><th scope="col">Сумма</th><th scope="col">Операция</th><th scope="col">Канал</th><th scope="col">Расследование</th><th scope="col">Риск</th></tr></thead>
+      <table class="tx-table" data-selectable>
+        <thead><tr><th class="tx-col-check"><input type="checkbox" data-select-all aria-label="Выбрать все на странице"></th><th scope="col">Дата и время</th><th scope="col">Отправитель</th><th scope="col">Получатель</th><th scope="col">Сумма</th><th scope="col">Операция</th><th scope="col">Канал</th><th scope="col">Расследование</th><th scope="col">Риск</th></tr></thead>
         <tbody>
           {% for operation in page_rows %}
           <tr>
-            <th scope="row"><a href="{% url 'dashboard:transaction_detail' operation.seq %}">{{ operation.date|date:"d.m.Y H:i:s" }}</a></th>
+            <td><input type="checkbox" aria-label="Выбрать {{ operation.id }}"></td>
+            <td><a class="tx-table__id" href="{% url 'dashboard:transaction_detail' operation.seq %}">{{ operation.date|date:"d.m.Y" }}<span class="tx-table__muted">{{ operation.date|date:"H:i:s" }}</span></a>
+              <template>{% include "dashboard/transfer_panel.html" %}</template>
+            </td>
             <td><span class="id-cell" title="{{ operation.sender }}">{{ operation.sender }}</span></td>
             <td><span class="id-cell" title="{{ operation.recipient|default_if_none:'—' }}">{{ operation.recipient|default_if_none:"—" }}</span></td>
             <td class="nowrap">{{ operation.amount|default_if_none:"—" }} {{ operation.currency|default_if_none:"" }}</td>
             <td>{{ operation.operation }}</td><td>{{ operation.channel|default_if_none:"—" }}</td>
-            <td>{% if operation.alert_id %}<a href="{% url 'dashboard:investigation' operation.alert_id %}">{{ operation.status }}</a>{% else %}—{% endif %}</td>
+            <td>{% if operation.alert_id %}<a class="badge {{ operation.status_code }}" href="{% url 'dashboard:investigation' operation.alert_id %}">{{ operation.status }}</a>{% else %}—{% endif %}</td>
             <td><span class="risk {{ operation.risk_class }}">{{ operation.risk }}</span></td>
           </tr>
           {% empty %}
-          <tr><td class="empty" colspan="8">Переводы не найдены.</td></tr>
+          <tr><td class="empty" colspan="9">Переводы не найдены.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
     {% include "dashboard/pagination.html" %}
   </section>
+  {% if page_rows %}
+    <aside class="tx-details" aria-label="Подробности перевода" aria-live="polite">
+      {% include "dashboard/transfer_panel.html" with operation=page_rows.0 %}
+    </aside>
+  {% endif %}
+  </div>
 {% endblock %}

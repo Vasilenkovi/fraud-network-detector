@@ -1,0 +1,17 @@
+<h2 class="tx-details__id">{{ operation.id }}</h2>
+<p class="tx-details__hint">{{ operation.date|date:"d.m.Y · H:i:s" }}</p>
+<p class="tx-details__amount">{{ operation.amount|default_if_none:"—" }} {{ operation.currency|default_if_none:"" }}</p>
+<hr class="tx-details__divider">
+<dl class="tx-params">
+  <dt>Клиент</dt><dd>{{ operation.client }}</dd>
+  <dt>Отправитель</dt><dd>{{ operation.sender }}</dd>
+  <dt>Получатель</dt><dd>{{ operation.recipient|default_if_none:"—" }}</dd>
+  <dt>Канал</dt><dd>{{ operation.channel|default_if_none:"—" }}</dd>
+</dl>
+{% if operation.alert_id %}
+  <div class="tx-risk__head">Риск группы <span class="risk {{ operation.risk_class }}">{{ operation.risk }}</span></div>
+  <a class="btn btn--muted" href="{% url 'dashboard:investigation' operation.alert_id %}">Открыть группу {{ operation.alert_id }}</a>
+{% else %}
+  <p>Без расследования</p>
+{% endif %}
+<a class="btn btn--dark" href="{% url 'dashboard:transaction_detail' operation.seq %}">Детали операции</a>

@@ -1,9 +1,10 @@
 {% extends "dashboard/base.html" %}
+{% load static %}
 {% block title %}Вход в Fraud Graph{% endblock %}
 {% block anonymous %}
   <section class="login card">
-    <div class="brand"><span class="mark" aria-hidden="true">F</span> Fraud Graph</div>
-    <h1>Вход в систему</h1>
+    <div class="brand"><img src="{% static 'fraud_graph/img/logo.png' %}" width="85" height="26" alt="Т-Банк"> Fraud Graph</div>
+    <h1 class="page__title">Вход в систему</h1>
     <form method="post">
       {% csrf_token %}
       {{ form.non_field_errors }}
@@ -13,7 +14,7 @@
         {{ field.errors }}
       {% endfor %}
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-      <button class="button primary">Войти</button>
+      <button class="btn btn--dark">Войти</button>
     </form>
   </section>
 {% endblock %}
