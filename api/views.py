@@ -96,7 +96,10 @@ class ReplayCreateView(APIView):
             run.finished_at = timezone.now()
             run.save(update_fields=["status", "error", "finished_at"])
             return Response(ReplayRunSerializer(run).data, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        return Response(ReplayRunSerializer(run).data, status=status.HTTP_202_ACCEPTED)
+        return Response(
+            {"task_id": str(run.pk), "status": "started"},
+            status=status.HTTP_202_ACCEPTED,
+        )
 
 
 class ReplayDetailView(APIView):
