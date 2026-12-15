@@ -4,10 +4,10 @@
 {% block crumbs %}<span aria-hidden="true">/</span><span>Аналитика</span>{% endblock %}
 {% block scripts %}<script defer src="{% static 'fraud_graph/analytics.js' %}"></script>{% endblock %}
 {% block content %}
-  <div class="page-head"><h1>Аналитика</h1></div>
-  <form method="get" class="card filters period" aria-label="Период отчёта">
+  <div class="page__head"><h1 class="page__title">Аналитика</h1></div>
+  <form method="get" class="date-filters" aria-label="Период отчёта">
     {% include "dashboard/filter_fields.html" %}
-    <div class="actions"><a class="button" href="{% url 'dashboard:analytics' %}">Сбросить</a><button class="button primary">Обновить</button></div>
+    <div class="actions"><a class="btn btn--muted" href="{% url 'dashboard:analytics' %}">Сбросить</a><button class="btn btn--lg btn--dark"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7" stroke-linecap="round"/><path d="M13 2.5v3h-3" stroke-linecap="round" stroke-linejoin="round"/></svg>Обновить</button></div>
   </form>
   {% if series %}
     {% include "dashboard/stats.html" %}
@@ -20,13 +20,18 @@
       </section>
       <section class="card chart-card">
         <h2>Технические показатели</h2>
-        <dl class="metric-list">{% for label, amount in metrics %}
-          <div><dt>{{ label }}</dt><dd>{{ amount|default_if_none:"Нет данных" }}</dd></div>
+        <dl class="tech__list">{% for label, amount in metrics %}
+          <div class="tech__item{% if forloop.first %} tech__item--dark{% endif %}"><dt class="tech__label">{{ label }}</dt><dd class="tech__value">{{ amount|default_if_none:"Нет данных" }}</dd></div>
         {% endfor %}</dl>
       </section>
       <section class="card chart-card">
         <h2>Распределение по риску</h2>
-        <ul class="bars">{% for label, code, count in risk_counts %}<li data-count="{{ count }}"><span><i class="risk-dot {{ code }}" aria-hidden="true"></i>{{ label }}</span><strong>{{ count }}</strong><div class="bar-track" aria-hidden="true"><div class="{{ code }}"></div></div></li>{% endfor %}</ul>
+        <div class="donut">
+          <div class="donut__chart" aria-hidden="true">
+            <div class="donut__center"><span class="donut__total"></span><span class="donut__caption">групп</span></div>
+          </div>
+          <ul class="risk-list">{% for label, code, count in risk_counts %}<li data-count="{{ count }}"><span><i class="risk-dot {{ code }}" aria-hidden="true"></i>{{ label }}</span><strong>{{ count }}</strong></li>{% endfor %}</ul>
+        </div>
       </section>
       <section class="card chart-card">
         <h2>Типы схем</h2>

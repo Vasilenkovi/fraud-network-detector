@@ -135,6 +135,7 @@ def operation_row(event):
         "source": event.source,
         "operation": event.get_event_type_display(),
         "alert_id": getattr(event, "alert_id", None),
+        "status_code": status,
         "status": dict(FraudAlert.Status.choices).get(status),
         "risk": risk,
         "risk_class": risk_class,

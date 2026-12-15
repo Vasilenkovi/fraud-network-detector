@@ -3,7 +3,7 @@ import csv
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import F, Q
+from django.db.models import Count, F, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -39,6 +39,7 @@ def _page(request, queryset, transform):
     query.pop("page", None)
     return {
         "page": page,
+        "page_numbers": page.paginator.get_elided_page_range(page.number, on_each_side=1, on_ends=1),
         "page_rows": [transform(row) for row in page],
         "page_query": query.urlencode(),
     }
@@ -144,6 +145,17 @@ def transactions(request):
     query = request.GET.copy()
     query.pop("page", None)
     context = _page(request, queryset, operation_row)
+    counts = {}
+    if context["page"].paginator.count:
+        counts = dict(queryset.order_by().values("alert_status").annotate(
+            total=Count("pk"),
+        ).values_list("alert_status", "total"))
+    context["stats"] = [
+        ("Всего транзакций", context["page"].paginator.count),
+        ("Без расследования", counts.get(None, 0)),
+        ("На проверке", counts.get(FraudAlert.Status.IN_REVIEW, 0)),
+        ("В подтверждённых группах", counts.get(FraudAlert.Status.CONFIRMED, 0)),
+    ]
     return render(request, "dashboard/transactions.html", {
         "form": form, "export_query": query.urlencode(), **context,
     })

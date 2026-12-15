@@ -2,7 +2,7 @@
 {% block title %}Перевод · Fraud Graph{% endblock %}
 {% block crumbs %}<span aria-hidden="true">/</span><a href="{% url 'dashboard:transactions' %}">Транзакции</a><span aria-hidden="true">/</span><span>Перевод</span>{% endblock %}
 {% block content %}
-  <div class="page-head"><h1>Перевод</h1><a class="button" href="{% url 'dashboard:transactions' %}">К реестру</a></div>
+  <div class="page__head"><h1 class="page__title">Перевод</h1><a class="btn btn--muted" href="{% url 'dashboard:transactions' %}">К реестру</a></div>
   <div class="transaction-layout">
     <section class="card inspector-card">
       <h2>Детали операции</h2>
