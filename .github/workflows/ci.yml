@@ -28,7 +28,7 @@ jobs:
         run: cp .env.example .env
 
       - name: Run Django tests
-        run: python manage.py test api dashboard --settings=config.test_settings -v 2
+        run: python manage.py test api dashboard events --settings=config.test_settings -v 2
 
   build-and-push:
     runs-on: ubuntu-latest
