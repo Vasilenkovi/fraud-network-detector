@@ -19,6 +19,16 @@ class EndpointTests(APITestCase):
         self.assertIn(getattr(self.client, method)(self.url).status_code, (401, 403))
 
 
+    def test_subsecond_intervals(self):
+        FraudAlert.objects.create(alert_id="A", fingerprint="a", graph_ref={"event_ids": ["b", "a", "c"]})
+        now = timezone.now()
+        for key, ms in [("a", 0), ("b", 500), ("c", 1750)]:
+            EventLog.objects.create(event_id=key, event_type="transfer", client_id="client",
+                                    account_id="src", event_time=now + timedelta(milliseconds=ms),
+                                    payload={"target_account_id": "dst", "amount": 1})
+        rows = self.client.get(self.url).json()
+        self.assertEqual([row["time_diff_seconds"] for row in rows], [0, 0.5, 1.25])
+
     def test_transfers(self):
         self.assertEqual(self.client.get(self.url).status_code, 404)
         FraudAlert.objects.create(alert_id="A", fingerprint="a", graph_ref={"event_ids": ["b", "a", "c"]})

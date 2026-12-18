@@ -26,7 +26,7 @@ class AlertTransactionsView(APIView):
                 "target_account": row["recipient"],
                 "amount": row["amount"],
                 "timestamp": event.event_time,
-                "time_diff_seconds": int((event.event_time - previous).total_seconds()) if previous else 0,
+                "time_diff_seconds": (event.event_time - previous).total_seconds() if previous else 0,
             })
             previous = event.event_time
         return Response(rows)

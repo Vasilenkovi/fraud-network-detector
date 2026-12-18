@@ -327,7 +327,7 @@ components:
         target_account: { type: string }
         amount: { type: number }
         timestamp: { type: string, format: date-time }
-        time_diff_seconds: { type: integer }
+        time_diff_seconds: { type: number, minimum: 0, example: 0.5 }
 
     GraphData:
       type: object

@@ -41,6 +41,7 @@ textarea { padding: 8px; height: auto; resize: vertical; width: 100%; }
 .table { min-width: 750px; }
 .table td { overflow-wrap: anywhere; }
 .table__id { width: 18%; }
+.table__id a { display: inline-block; white-space: nowrap; padding-block: 10px; }
 .tx-table { min-width: 785px; }
 .tx-table td, .tx-table th { padding: 4px; }
 .tx-table .risk { white-space: nowrap; }
