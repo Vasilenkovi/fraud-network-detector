@@ -25,3 +25,17 @@ class EndpointTests(APITestCase):
             {"rule_name": "shared_device", "value": 5},
             {"rule_name": "fast_chain_seconds", "value": 2},
         ])
+
+    def test_default_thresholds(self):
+        self.assertFalse(RuleThreshold.objects.exists())
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+
+        expected = [
+            {"rule_name": name, "value": value}
+            for name, value in RuleThreshold.DEFAULTS.items()
+        ]
+
+        self.assertCountEqual(response.json(), expected)

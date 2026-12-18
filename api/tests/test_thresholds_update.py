@@ -3,6 +3,7 @@ from rest_framework.test import APITestCase
 from django.utils import timezone
 from events.models import EventLog
 from events.fraud_detection import detect_and_persist
+from api.models import RuleThreshold
 
 
 class EndpointTests(APITestCase):
@@ -31,3 +32,77 @@ class EndpointTests(APITestCase):
         data["new_value"] = 2
         self.assertEqual(self.client.put(self.url, data).json()["status"], "success")
         self.assertEqual(detect_and_persist()["detected"], 1)
+
+    def test_invalid_threshold_data(self):
+        RuleThreshold.objects.create(
+            rule_name="fast_chain_seconds",
+            value=5,
+        )
+
+        cases = [
+            {},
+            {"rule_name": "fast_chain_seconds"},
+            {"new_value": 5},
+            {"rule_name": "unknown", "new_value": 5},
+            {"rule_name": "fast_chain_seconds", "new_value": 0},
+            {"rule_name": "fast_chain_seconds", "new_value": -1},
+            {"rule_name": "fast_chain_seconds", "new_value": "abc"},
+            {
+                "rule_name": "fast_chain_seconds",
+                "new_value": 2147483648,
+            },
+        ]
+
+        for data in cases:
+            with self.subTest(data=data):
+                response = self.client.put(
+                    self.url,
+                    data,
+                    format="json",
+                )
+
+                self.assertEqual(response.status_code, 400)
+
+        threshold = RuleThreshold.objects.get(
+            rule_name="fast_chain_seconds"
+        )
+
+        self.assertEqual(threshold.value, 5)
+        self.assertEqual(RuleThreshold.objects.count(), 1)
+
+    def test_threshold_update_and_read(self):
+        for value in [1, 10]:
+            response = self.client.put(
+                self.url,
+                {
+                    "rule_name": "fast_chain_seconds",
+                    "new_value": value,
+                },
+                format="json",
+            )
+
+            self.assertEqual(response.status_code, 200)
+
+            self.assertEqual(response.json(), {
+                "status": "success",
+                "message": "Порог обновлен",
+            })
+
+            threshold = RuleThreshold.objects.get(
+                rule_name="fast_chain_seconds"
+            )
+
+            self.assertEqual(threshold.value, value)
+
+        self.assertEqual(RuleThreshold.objects.count(), 1)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            {
+                "rule_name": "fast_chain_seconds",
+                "value": 10,
+            },
+            response.json(),
+        )
