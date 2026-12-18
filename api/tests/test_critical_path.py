@@ -13,6 +13,8 @@ from api.models import FraudAlert, ReplayRun
 from events.fraud_detection import detect_and_persist
 from events.models import EventLog
 
+from django.test import Client
+
 
 class CriticalPathTests(TestCase):
     def setUp(self):
@@ -99,3 +101,276 @@ class CriticalPathTests(TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(ReplayRun.objects.get().status, "failed")
         enqueue.assert_not_called()
+
+    @patch("api.graph_views.read_graph")
+    def test_successful_critical_user_path(self, reader):
+        self.user.set_password("test-password")
+        self.user.save(update_fields=["password"])
+
+        client = Client(enforce_csrf_checks=True)
+
+        client.get("/accounts/login/")
+
+        response = client.post(
+            "/accounts/login/",
+            {
+                "username": self.user.username,
+                "password": "test-password",
+                "csrfmiddlewaretoken": client.cookies["csrftoken"].value,
+            },
+        )
+
+        self.assertRedirects(response, "/")
+
+        self.assertEqual(
+            client.session["_auth_user_id"],
+            str(self.user.pk),
+        )
+
+        response = client.get("/investigations/")
+
+        self.assertContains(response, self.alert.alert_id)
+
+        response = client.get("/api/alerts/", {
+            "status": "new",
+            "scheme": "fast_chain",
+            "min_risk": 0.7,
+            "limit": 10,
+            "offset": 0,
+        })
+
+        self.assertEqual(response.status_code, 200)
+
+        rows = response.json()
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["id"], self.alert.alert_id)
+
+        self.assertEqual(set(rows[0]), {
+            "id",
+            "risk_score",
+            "status",
+            "reason",
+            "created_at",
+        })
+
+        card = client.get(self.card)
+
+        self.assertContains(card, "/api/graph/")
+        self.assertContains(card, self.api + "transactions/")
+
+        response = client.get(self.api)
+
+        self.assertEqual(response.status_code, 200)
+
+        data = response.json()
+
+        self.assertEqual(data["id"], self.alert.alert_id)
+        self.assertEqual(data["status"], "new")
+        self.assertEqual(data["risk_score"], 0.75)
+        self.assertTrue(data["features"])
+        self.assertEqual(len(data["participants"]), 4)
+
+        reader.return_value = {
+            "nodes": [
+                {
+                    "id": f"account:{key}",
+                    "label": key,
+                    "type": "account",
+                    "risk_level": None,
+                }
+                for key in "abcd"
+            ],
+            "edges": [
+                {
+                    "id": f"transfer:{source}",
+                    "source": f"account:{source}",
+                    "target": f"account:{target}",
+                    "type": "transfer_to",
+                    "label": "Перевод",
+                    "amount": 100,
+                    "is_suspicious": None,
+                    "details": {"event_id": source},
+                }
+                for source, target in [
+                    ("a", "b"),
+                    ("b", "c"),
+                    ("c", "d"),
+                ]
+            ],
+            "root": "account:a",
+            "truncated": False,
+        }
+
+        response = client.get(
+            "/api/graph/",
+            {"alert_id": self.alert.alert_id},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        graph = response.json()
+
+        self.assertEqual(len(graph["nodes"]), 4)
+        self.assertEqual(len(graph["edges"]), 3)
+
+        self.assertTrue(
+            all(edge["evidence"] for edge in graph["edges"])
+        )
+
+        response = client.get(
+            self.api + "transactions/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        transactions = response.json()
+
+        self.assertEqual(
+            [row["event_id"] for row in transactions],
+            ["a", "b", "c"],
+        )
+
+        self.assertEqual(
+            [row["time_diff_seconds"] for row in transactions],
+            [0, 1, 1],
+        )
+
+        decision_data = {
+            "status": "confirmed",
+            "comment": "Подозрительная цепочка подтверждена",
+        }
+
+        before = timezone.now()
+
+        response = client.post(
+            self.api + "decision/",
+            decision_data,
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "success")
+
+        self.alert.refresh_from_db()
+
+        self.assertEqual(
+            self.alert.status,
+            FraudAlert.Status.CONFIRMED,
+        )
+
+        decision = self.alert.decisions.get()
+
+        self.assertEqual(decision.analyst, self.user)
+        self.assertEqual(decision.status, "confirmed")
+        self.assertEqual(
+            decision.comment,
+            decision_data["comment"],
+        )
+
+        self.assertGreaterEqual(decision.created_at, before)
+        self.assertLessEqual(decision.created_at, timezone.now())
+
+        card = client.get(self.card)
+
+        self.assertEqual(
+            card.context["alert"].status,
+            FraudAlert.Status.CONFIRMED,
+        )
+
+        self.assertContains(card, decision.comment)
+        self.assertIn(decision, list(card.context["decisions"]))
+
+        response = client.get(
+            "/api/alerts/?status=confirmed"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(
+            [item["id"] for item in response.json()],
+            [self.alert.alert_id],
+        )
+
+        response = client.get(
+            "/investigations/?status=confirmed"
+        )
+
+        self.assertContains(response, self.alert.alert_id)
+
+        response = client.get(
+            "/api/alerts/?status=new"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
+
+    def test_rejection_critical_user_path(self):
+        response = self.client.get("/investigations/")
+
+        self.assertContains(response, self.alert.alert_id)
+
+        response = self.client.get(self.card)
+
+        self.assertEqual(response.status_code, 200)
+
+        response = self.client.post(
+            self.api + "decision/",
+            {"status": "rejected"},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("comment", response.json())
+
+        self.alert.refresh_from_db()
+
+        self.assertEqual(
+            self.alert.status,
+            FraudAlert.Status.NEW,
+        )
+
+        self.assertFalse(self.alert.decisions.exists())
+
+        comment = "Группа не является мошеннической"
+
+        response = self.client.post(
+            self.card + "decision/",
+            {
+                "status": "rejected",
+                "comment": comment,
+            },
+        )
+
+        self.assertRedirects(response, self.card)
+
+        self.alert.refresh_from_db()
+
+        self.assertEqual(
+            self.alert.status,
+            FraudAlert.Status.REJECTED,
+        )
+
+        decision = self.alert.decisions.get()
+
+        self.assertEqual(decision.analyst, self.user)
+        self.assertEqual(decision.status, "rejected")
+        self.assertEqual(decision.comment, comment)
+        self.assertIsNotNone(decision.created_at)
+
+        response = self.client.get(self.api)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "rejected")
+
+        card = self.client.get(self.card)
+
+        self.assertContains(card, comment)
+        self.assertIn(decision, list(card.context["decisions"]))
+
+        response = self.client.get(
+            "/investigations/?status=rejected"
+        )
+
+        self.assertContains(response, self.alert.alert_id)
