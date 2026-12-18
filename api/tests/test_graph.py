@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from neo4j.exceptions import ServiceUnavailable
-
+from django.utils.dateparse import parse_datetime
 from api.models import FraudAlert
 
 
@@ -87,3 +87,96 @@ class GraphContractTests(TestCase):
             response = self.client.get(self.url, {"client_id": "one"})
         self.assertEqual(response.status_code, 503)
         self.assertNotContains(response, "test only", status_code=503)
+
+    @patch("api.graph_views.read_graph")
+    def test_unknown_client_returns_empty_graph(self, reader):
+        self.client.force_login(self.user)
+
+        reader.return_value = {
+            "nodes": [],
+            "edges": [],
+            "root": None,
+            "truncated": False,
+        }
+
+        response = self.client.get(
+            self.url,
+            {"client_id": "unknown"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        data = response.json()
+
+        self.assertEqual(data["nodes"], [])
+        self.assertEqual(data["edges"], [])
+        self.assertIsNone(data["meta"]["root"])
+        self.assertEqual(data["meta"]["branches_available"], 0)
+        self.assertEqual(data["meta"]["branches_shown"], 0)
+
+    @patch("api.graph_views.read_graph")
+    def test_graph_response_matches_contract(self, reader):
+        self.client.force_login(self.user)
+        self.snapshot["truncated"] = True
+        reader.return_value = self.snapshot
+
+        response = self.client.get(
+            self.url,
+            {"client_id": "one"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        data = response.json()
+
+        self.assertEqual(set(data), {"nodes", "edges", "meta"})
+
+        for node in data["nodes"]:
+            self.assertEqual(
+                set(node),
+                {"id", "label", "type", "risk_level"},
+            )
+
+        node_ids = {node["id"] for node in data["nodes"]}
+
+        for edge in data["edges"]:
+            self.assertEqual(set(edge), {
+                "id", "source", "target", "type",
+                "label", "amount", "is_suspicious",
+                "details",
+            })
+
+            self.assertIn(edge["source"], node_ids)
+            self.assertIn(edge["target"], node_ids)
+
+        self.assertEqual(data["meta"]["limits"], {
+            "nodes": 120,
+            "edges": 240,
+        })
+
+        self.assertTrue(data["meta"]["truncated"])
+
+    @patch("api.graph_views.read_graph")
+    def test_depth_and_time_parameters(self, reader):
+        self.client.force_login(self.user)
+        reader.return_value = self.snapshot
+
+        start = "2026-03-03T10:00:00Z"
+        end = "2026-03-03T11:00:00Z"
+
+        response = self.client.get(self.url, {
+            "client_id": "one",
+            "depth": 3,
+            "start_time": start,
+            "end_time": end,
+        })
+
+        self.assertEqual(response.status_code, 200)
+
+        reader.assert_called_once_with(
+            alert=None,
+            client_id="one",
+            depth=3,
+            start_time=parse_datetime(start),
+            end_time=parse_datetime(end),
+        )

@@ -37,3 +37,57 @@ class EndpointTests(APITestCase):
                              ["cycle_transfer" if scheme == "cycle" else scheme])
         sender.flush.return_value = 1
         self.assertEqual(self.client.post(self.url, {"scheme_type": "cycle"}).status_code, 503)
+    
+    @patch("api.inject.Producer")
+    def test_missing_scheme_type(self, producer):
+        response = self.client.post(
+            self.url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("scheme_type", response.json())
+
+        producer.assert_not_called()
+
+    @patch("api.inject.Producer")
+    def test_successful_response_matches_contract(self, producer):
+        producer.return_value.flush.return_value = 0
+
+        response = self.client.post(
+            self.url,
+            {"scheme_type": "shared_device"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 202)
+
+        data = response.json()
+
+        self.assertEqual(set(data), {"status", "message"})
+        self.assertEqual(data["status"], "accepted")
+        self.assertIsInstance(data["message"], str)
+        self.assertTrue(data["message"])
+
+    @patch("api.inject.Producer")
+    def test_delivery_callback_failure(self, producer):
+        sender = producer.return_value
+        sender.flush.return_value = 0
+
+        def failed_delivery(*args, **kwargs):
+            kwargs["on_delivery"](
+                RuntimeError("Delivery failed"),
+                None,
+            )
+
+        sender.produce.side_effect = failed_delivery
+
+        response = self.client.post(
+            self.url,
+            {"scheme_type": "fast_chain"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("detail", response.json())
