@@ -81,14 +81,16 @@ def investigations(request):
 
     return render(request, "dashboard/investigations.html", {
         "form": form, "stats": queue_stats, **_page(request, cases, _alert_row),
-    })
+    }, status=200 if form.is_valid() else 400)
 
 
 def _investigation(request, alert, form, *, status=200):
-    ref = alert.graph_ref if isinstance(alert.graph_ref, dict) else {}
-    ids = ref.get("event_ids")
-    ids = ids[:1000] if isinstance(ids, list) else []
-    operations = transfer_events().filter(event_id__in=ids).order_by("event_time", "seq")[:20]
+    from events.scoring_v1 import ROLE_LABELS
+
+    participants = [
+        {**person, "label": ROLE_LABELS.get(person.get("role"), person.get("role") or "Участник")}
+        for person in alert.participants or []
+    ]
     return render(request, "dashboard/investigation.html", {
         **_alert_row(alert),
         "form": form,
@@ -97,7 +99,7 @@ def _investigation(request, alert, form, *, status=200):
         "max_branches": MAX_BRANCHES,
         "default_branches": DEFAULT_BRANCHES,
         "decisions": alert.decisions.select_related("analyst")[:20],
-        "operations": [operation_row(event) for event in operations],
+        "people": participants,
     }, status=status)
 
 

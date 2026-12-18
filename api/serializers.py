@@ -39,7 +39,7 @@ class AlertFullSerializer(AlertShortSerializer):
         return features
 
     def get_participants(self, alert):
-        roles = ("organizer", "transit", "victim")
+        roles = ("organizer", "transit", "victim", "device_user", "initiator", "recipient")
         return [
             {
                 "client_id": participant["client_id"],

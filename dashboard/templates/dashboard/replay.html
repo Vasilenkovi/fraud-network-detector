@@ -1,0 +1,18 @@
+{% load static %}
+<details class="card inspector-card">
+  <summary>Повторный анализ событий (Replay)</summary>
+  <form id="replay" action="{% url 'replay-create' %}" method="post"
+        data-status="{% url 'replay-status' '00000000-0000-0000-0000-000000000000' %}"
+        data-cases="{% url 'dashboard:investigations' %}">
+    {% csrf_token %}
+    <p>Период в UTC. Анализ использует текущие пороги и может создать или обновить расследования.</p>
+    <div class="actions">
+      <label>Начало <input type="datetime-local" name="start_time" required></label>
+      <label>Конец <input type="datetime-local" name="end_time" required></label>
+      <button class="btn btn--dark">Запустить</button>
+    </div>
+    <output role="status"></output>
+    <ul class="plain-list"></ul>
+  </form>
+</details>
+<script defer src="{% static 'fraud_graph/replay.js' %}"></script>

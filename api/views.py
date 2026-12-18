@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.utils import timezone
 
+from dashboard.forms import SCHEMES
 from .models import FraudAlert, ReplayRun
 from .serializers import (
     AlertDecisionSerializer,
@@ -21,12 +22,18 @@ class AlertListView(APIView):
 
     def get(self, request):
         queryset = FraudAlert.objects.all()
+        allowed = {"status", "scheme", "min_risk", "limit", "offset"}
+        if any(key not in allowed or len(values) != 1 or not values[0].strip()
+               for key, values in request.query_params.lists()):
+            return Response({"detail": "Проверьте параметры списка."}, status=400)
         alert_status = request.query_params.get("status")
         if alert_status:
             if alert_status not in FraudAlert.Status.values:
                 return Response({"detail": "Недопустимый status."}, status=status.HTTP_400_BAD_REQUEST)
             queryset = queryset.filter(status=alert_status)
         scheme = request.query_params.get("scheme")
+        if scheme and scheme not in SCHEMES:
+            return Response({"detail": "Неизвестный тип схемы."}, status=400)
         if scheme:
             queryset = queryset.filter(scheme=scheme)
 
@@ -42,11 +49,15 @@ class AlertListView(APIView):
 
         limit_value = request.query_params.get("limit")
         try:
-            limit = min(max(int(limit_value), 1), 200) if limit_value is not None else None
-            offset = max(int(request.query_params.get("offset", 0)), 0)
+            limit = int(limit_value) if limit_value is not None else None
+            offset = int(request.query_params.get("offset", 0))
         except ValueError:
             return Response({"detail": "limit и offset должны быть целыми числами."}, status=status.HTTP_400_BAD_REQUEST)
 
+        if limit is not None and not 1 <= limit <= 200:
+            return Response({"limit": "Допустимы значения от 1 до 200."}, status=400)
+        if not 0 <= offset <= 2**63 - 1:
+            return Response({"offset": "Укажите неотрицательное смещение."}, status=400)
         end = offset + limit if limit is not None else None
         items = queryset.order_by("-created_at", "-pk")[offset:end]
         return Response(AlertShortSerializer(items, many=True).data)
@@ -89,6 +100,10 @@ class ReplayCreateView(APIView):
         )
         from .tasks import replay_events
         try:
+            if not replay_events.app.conf.task_always_eager:
+                workers = replay_events.app.control.inspect(timeout=2).registered() or {}
+                if not any(replay_events.name in tasks for tasks in workers.values()):
+                    raise RuntimeError("No replay worker available")
             replay_events.apply_async(args=[str(run.pk)], task_id=str(run.pk))
         except Exception:
             run.status = ReplayRun.Status.FAILED

@@ -11,10 +11,10 @@ class AlertTransactionsView(APIView):
         alert = get_object_or_404(FraudAlert, alert_id=alert_id)
         ref = alert.graph_ref
         ids = ref.get("event_ids") if isinstance(ref, dict) else None
-        if not isinstance(ids, list):
+        if not isinstance(ids, list) or not all(isinstance(key, str) and key.strip() for key in ids):
             return Response([])
         events = transfer_events().filter(
-            event_id__in=[key for key in ids if isinstance(key, str)],
+            event_id__in=ids,
         ).order_by("event_time", "seq")
         rows = []
         previous = None

@@ -48,6 +48,9 @@
       } },
       { selector: 'edge[type = "used"]', style: { "line-style": "dashed" } },
       { selector: 'edge[type = "transfer_to"]', style: { width: 2, "target-arrow-shape": "triangle" } },
+      { selector: 'edge.evidence', style: {
+        "line-color": "#af3b22", "target-arrow-color": "#af3b22", width: 4,
+      } },
     ],
   });
   const positions = new Map();
@@ -83,7 +86,12 @@
       const moment = edgeDetails.event_time || edgeDetails.last_seen;
       if (moment) parts.push(moment);
       const entry = document.createElement("li");
-      entry.textContent = parts.join(" · ");
+      const neighbor = document.createElement("button");
+      neighbor.type = "button";
+      neighbor.className = "text-button";
+      neighbor.textContent = parts.join(" · ");
+      neighbor.addEventListener("click", () => selectNode(other, true));
+      entry.append(neighbor);
       details.neighbors.append(entry);
     });
   }
@@ -109,7 +117,7 @@
       group: "nodes",
       classes: node.id === data.meta.root ? "root-node" : "",
       data: { ...node, shortLabel: node.label.length > 17 ? node.label.slice(0, 8) + "…" + node.label.slice(-4) : node.label },
-    })).concat(data.edges.map(edge => ({ group: "edges", data: edge })));
+    })).concat(data.edges.map(edge => ({ group: "edges", data: edge, classes: edge.evidence ? "evidence" : "" })));
     cy.batch(() => {
       cy.elements().remove();
       cy.add(elements);
@@ -144,7 +152,9 @@
       messages.push("Ветки: " + data.meta.branches_shown + " из " + data.meta.branches_available);
     }
     if (data.meta.truncated) messages.push("Граф сокращён серверным лимитом.");
-    summary.textContent = messages.join(" · ");
+    summary.textContent = data.meta.unavailable
+      ? "Граф временно недоступен. Карточка и решение доступны."
+      : messages.join(" · ");
   }
 
   async function loadGraph(limit, reset = false) {
@@ -191,6 +201,12 @@
     }
   }
 
+  const hint = document.getElementById("node-hint");
+  cy.on("mouseover", "node", ({ target }) => {
+    hint.textContent = labels[target.data("type")] + " · " + target.data("label");
+    hint.hidden = false;
+  });
+  cy.on("mouseout grab remove", "node", () => { hint.hidden = true; });
   cy.on("zoom", zoomChanged);
   cy.on("tap", "node", event => selectNode(event.target));
   cy.on("tap", event => {

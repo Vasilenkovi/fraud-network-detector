@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import EventLog
+from .scoring_v1 import WEIGHTS
 from api.models import FraudAlert
 
 
@@ -26,7 +27,8 @@ def _candidate(scheme, reason, features, participants, client_ids, account_ids, 
         "alert_id": f"AL-{fp[:12].upper()}",
         "scheme": scheme,
         "reason": reason,
-        "features": features,
+        "risk_score": WEIGHTS[scheme],
+        "features": [dict(feature, weight=WEIGHTS[scheme]) for feature in features],
         "participants": participants,
         "graph_ref": {
             "client_ids": client_ids,
@@ -62,7 +64,7 @@ def detect_candidates(events, thresholds=None):
                 scheme="shared_device",
                 reason=f"С одного устройства {device_id} зафиксирована активность {len(clients)} клиентов",
                 features=[{"name": "shared_device", "description": f"{len(clients)} клиентов используют одно устройство"}],
-                participants=[{"client_id": cid, "role": "Участник"} for cid in client_ids],
+                participants=[{"client_id": cid, "role": "device_user"} for cid in client_ids],
                 client_ids=client_ids,
                 account_ids=[e.account_id for e in related],
                 device_ids=[device_id],
@@ -107,11 +109,15 @@ def detect_candidates(events, thresholds=None):
                 account_path = [first.account_id, acc_b, acc_c] + ([first.account_id] if is_cycle else [acc_d])
                 related_events = [first, second, third]
                 description = "Замкнутый круг A→B→C→A" if is_cycle else "Быстрый транзит A→B→C→D"
+                roles = {client_b: "transit", client_c: "transit"}
+                if not is_cycle:
+                    roles[client_d] = "recipient"
+                roles[first.client_id] = "initiator"
                 candidates.append(_candidate(
                     scheme=scheme,
                     reason=f"Обнаружена схема {description} с интервалом не более {seconds} секунд между переводами",
                     features=[{"name": scheme, "description": description}],
-                    participants=[{"client_id": cid, "role": "Участник"} for cid in sorted(set(client_path))],
+                    participants=[{"client_id": cid, "role": roles[cid]} for cid in sorted(set(client_path))],
                     client_ids=client_path,
                     account_ids=account_path,
                     event_ids=[e.event_id for e in related_events],
@@ -133,6 +139,7 @@ def persist_candidates(candidates):
                 "alert_id": item["alert_id"],
                 "scheme": item["scheme"],
                 "reason": item["reason"],
+                "risk_score": item.get("risk_score"),
                 "features": item["features"],
                 "participants": item["participants"],
                 "graph_ref": item["graph_ref"],

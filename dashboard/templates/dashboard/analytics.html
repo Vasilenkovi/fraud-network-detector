@@ -9,6 +9,7 @@
     {% include "dashboard/filter_fields.html" %}
     <div class="actions"><a class="btn btn--muted" href="{% url 'dashboard:analytics' %}">Сбросить</a><button class="btn btn--lg btn--dark"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7" stroke-linecap="round"/><path d="M13 2.5v3h-3" stroke-linecap="round" stroke-linejoin="round"/></svg>Обновить</button></div>
   </form>
+  {% include "dashboard/replay.html" %}
   {% if series %}
     {% include "dashboard/stats.html" %}
     <div class="reports">

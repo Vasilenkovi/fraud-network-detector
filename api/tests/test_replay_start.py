@@ -18,7 +18,8 @@ class EndpointTests(APITestCase):
 
 
     @patch("api.tasks.replay_events.apply_async")
-    def test_queue(self, enqueue):
+    @patch("celery.app.control.Inspect.registered", return_value={"worker": ["api.replay_events"]})
+    def test_queue(self, registered, enqueue):
         self.assertEqual(self.client.post(self.url, {}).status_code, 400)
         data = {"start_time": "2026-01-01T00:00:00Z", "end_time": "2026-01-02T00:00:00Z"}
         response = self.client.post(self.url, data)

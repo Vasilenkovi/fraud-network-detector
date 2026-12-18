@@ -5,6 +5,7 @@
 {% block scripts %}
   <script defer src="{% static 'fraud_graph/vendor/cytoscape.min.js' %}"></script>
   <script defer src="{% static 'fraud_graph/graph.js' %}"></script>
+  <script defer src="{% static 'fraud_graph/timeline.js' %}"></script>
 {% endblock %}
 {% block content %}
   <header class="case-head">
@@ -43,11 +44,13 @@
       </form>
       <p class="graph-state" id="graph-state" role="status">Загрузка графа…</p>
       <noscript><p class="graph-state">Для интерактивного графа нужен JavaScript.</p></noscript>
+      <output id="node-hint" hidden></output>
       <div id="graph-canvas" aria-label="Рабочая область графа"></div>
       <div class="graph-foot">
         <details class="graph-legend" open>
           <summary>Легенда</summary>
           <ul>
+          <li><i class="edge-symbol evidence"></i>Основание расследования</li>
           {% for kind, label in nodes %}<li><i class="node-symbol {{ kind }}" aria-hidden="true"></i>{{ label }}</li>{% endfor %}
           {% for kind, label in edges %}<li><i class="edge-symbol {{ kind }}" aria-hidden="true"></i>{{ label }}</li>{% endfor %}
           </ul>
@@ -63,7 +66,7 @@
       </section>
       <section class="analysis__card inspector-card">
         <h2>Почему выявлено</h2><p>{{ alert.reason }}</p>
-        {% if alert.features %}<ul class="plain-list">{% for feature in alert.features %}<li>{{ feature.description|default:feature.name }}</li>{% endfor %}</ul>{% endif %}
+        {% if alert.features %}<ul class="plain-list">{% for feature in alert.features %}<li><strong>{{ feature.name }}</strong> · Вес {{ feature.weight|default_if_none:"—" }}<br>{{ feature.description }}</li>{% endfor %}</ul>{% endif %}
       </section>
       <section class="analysis__card inspector-card" id="node-details" aria-labelledby="node-title">
         <h2 id="node-title">Выбранная вершина</h2>
@@ -76,11 +79,14 @@
       </section>
       <details class="analysis__card inspector-card">
         <summary>Участники ({{ participants }})</summary>
-        <ul class="plain-list">{% for participant in alert.participants %}<li>{{ participant.client_id }} · {{ participant.role }}</li>{% empty %}<li>Участники не указаны.</li>{% endfor %}</ul>
+        <ul class="plain-list">{% for participant in people %}<li>{{ participant.client_id }} · {{ participant.label }}</li>{% empty %}<li>Участники не указаны.</li>{% endfor %}</ul>
       </details>
       <details class="analysis__card inspector-card">
         <summary>Связанные переводы</summary>
-        <ul class="plain-list">{% for operation in operations %}<li><a href="{% url 'dashboard:transaction_detail' operation.seq %}">{{ operation.date|date:"d.m.Y H:i" }}</a> · {{ operation.amount|default_if_none:"—" }} {{ operation.currency|default_if_none:"" }}</li>{% empty %}<li>Связанных переводов нет.</li>{% endfor %}</ul>
+        <ol id="timeline" class="plain-list" data-url="{% url 'alert-transactions' alert.alert_id %}"
+            data-registry="{% url 'dashboard:transactions' %}" aria-live="polite">
+          <li>Загрузка переводов…</li>
+        </ol>
       </details>
       <details class="analysis__card inspector-card">
         <summary>История решений</summary>

@@ -42,6 +42,20 @@ class InvestigationGraphView(APIView):
             )
         except (DriverError, Neo4jError):
             logger.warning("Cannot obtain investigation graph from Neo4j", exc_info=True)
+            if alert is not None:
+                empty = graph_response({"nodes": [], "edges": [], "truncated": False}, alert.scheme, options)
+                empty["meta"]["unavailable"] = True
+                return JsonResponse(empty)
             return JsonResponse({"detail": "Не удалось получить граф из Neo4j."}, status=503)
 
-        return JsonResponse(graph_response(snapshot, alert.scheme if alert else None, options))
+        data = graph_response(snapshot, alert.scheme if alert else None, options)
+        if alert:
+            ref = alert.graph_ref if isinstance(alert.graph_ref, dict) else {}
+            ids = ref.get("event_ids")
+            evidence = {key for key in ids if isinstance(key, str)} if isinstance(ids, list) else set()
+            for edge in data["edges"]:
+                edge["evidence"] = (
+                    edge["type"] == "used" if alert.scheme == "shared_device"
+                    else edge["type"] == "transfer_to" and edge["details"].get("event_id") in evidence
+                )
+        return JsonResponse(data)

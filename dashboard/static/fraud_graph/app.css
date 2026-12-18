@@ -72,6 +72,15 @@ td.empty { padding: 26px 15px; text-align: center; color: var(--muted); }
 .id-cell { display: inline-block; vertical-align: middle; max-width: 13ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .case-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 29%); align-items: start; gap: 16px; }
 .graph-card { position: relative; }
+#node-hint {
+  position: absolute; z-index: 2; left: 12px; max-width: calc(100% - 24px);
+  background: var(--c-dark); color: white; padding: 6px 10px;
+  pointer-events: none; overflow-wrap: anywhere;
+}
+.edge-symbol.evidence { border-top: 4px solid #af3b22; }
+#replay { margin-top: 12px; }
+#replay input { border-color: var(--stroke); }
+#replay ul { max-height: 200px; overflow: auto; }
 .graph-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 13px; padding: 7px 12px 10px; }
 .zoom, .branch-control { display: flex; align-items: center; gap: 5px; }
 .zoom .btn:nth-child(-n+2) { min-width: 34px; padding: 4px; font-size: 16px; }

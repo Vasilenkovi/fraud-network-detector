@@ -214,7 +214,8 @@ class AlertDecisionEndpointTests(ApiTestBase):
 
 
 class ReplayEndpointTests(ApiTestBase):
-    def test_create_replay_success_mocks_celery(self):
+    @patch("celery.app.control.Inspect.registered", return_value={"worker": ["api.replay_events"]})
+    def test_create_replay_success_mocks_celery(self, registered):
         start = timezone.now()
         end = start + timedelta(hours=1)
 
@@ -255,7 +256,8 @@ class ReplayEndpointTests(ApiTestBase):
         )
         self.assertEqual(response.status_code, 400)
 
-    def test_create_replay_celery_failure_returns_503(self):
+    @patch("celery.app.control.Inspect.registered", return_value={"worker": ["api.replay_events"]})
+    def test_create_replay_celery_failure_returns_503(self, registered):
         start = timezone.now()
         end = start + timedelta(hours=1)
 

@@ -5,7 +5,7 @@
     {% for row in rows %}
     <tr>
       <td class="table__id"><a href="{% url 'dashboard:investigation' row.alert.alert_id %}">{{ row.alert.alert_id }}</a></td>
-      <td>{{ row.scheme }}</td><td>{{ row.participants }}</td>
+      <td>{{ row.scheme }}<span class="table__sub">{{ row.alert.reason }}</span></td><td>{{ row.participants }}</td>
       <td><span class="risk {{ row.risk_class }}">{% if row.risk_percent is not None %}{{ row.risk_percent|floatformat:"-1" }}% · {% endif %}{{ row.risk }}</span></td>
       <td>{{ row.alert.created_at|date:"d.m.Y H:i" }}</td>
       <td><span class="badge badge--wide {{ row.alert.status }}">{{ row.alert.get_status_display }}</span></td>
