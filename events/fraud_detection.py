@@ -148,6 +148,7 @@ def detect_and_persist(start_time=None, end_time=None):
     events = list(queryset)
     candidates = detect_candidates(events)
     result = persist_candidates(candidates)
+    result["found_groups"] = [item["alert_id"] for item in candidates]
     result["events_analyzed"] = len(events)
     result["analyzed_at"] = timezone.now().isoformat()
     return result

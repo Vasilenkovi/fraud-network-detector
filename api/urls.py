@@ -9,6 +9,7 @@ from .views import (
     AlertListView,
     ReplayCreateView,
     ReplayDetailView,
+    ReplayStatusView,
 )
 
 urlpatterns = [
@@ -19,5 +20,6 @@ urlpatterns = [
     path("alerts/<str:alert_id>/", AlertDetailView.as_view(), name="alert-detail"),
     path("alerts/<str:alert_id>/decision/", AlertDecisionView.as_view(), name="alert-decision"),
     path("replay/", ReplayCreateView.as_view(), name="replay-create"),
+    path("replay/<uuid:task_id>/status/", ReplayStatusView.as_view(), name="replay-status"),
     path("replay/<uuid:task_id>/", ReplayDetailView.as_view(), name="replay-detail"),
 ]
