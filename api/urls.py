@@ -1,3 +1,4 @@
+from .rejected_events import RejectedEventsView
 from django.urls import path
 
 from .alert_transactions import AlertTransactionsView
@@ -11,6 +12,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path("admin/rejected-events/", RejectedEventsView.as_view(), name="admin-rejected-events"),
     path("graph/", InvestigationGraphView.as_view(), name="investigation-graph"),
     path("alerts/", AlertListView.as_view(), name="alert-list"),
     path("alerts/<str:alert_id>/transactions/", AlertTransactionsView.as_view(), name="alert-transactions"),
