@@ -37,11 +37,15 @@ def _candidate(scheme, reason, features, participants, client_ids, account_ids, 
     }
 
 
-def detect_candidates(events):
+def detect_candidates(events, thresholds=None):
+    from api.models import RuleThreshold
+
+    limits = RuleThreshold.DEFAULTS if thresholds is None else thresholds
+    seconds = limits["fast_chain_seconds"]
     events = list(events)
     candidates = []
 
-    # Scheme 1: at least three distinct clients observed from one device.
+    # Scheme 1: distinct clients observed from one device.
     device_clients = defaultdict(set)
     device_events = defaultdict(list)
     for event in events:
@@ -51,7 +55,7 @@ def detect_candidates(events):
             device_events[device_id].append(event)
 
     for device_id, clients in device_clients.items():
-        if len(clients) >= 3:
+        if len(clients) >= limits["shared_device"]:
             related = device_events[device_id]
             client_ids = sorted(clients)
             candidates.append(_candidate(
@@ -65,7 +69,7 @@ def detect_candidates(events):
                 event_ids=[e.event_id for e in related],
             ))
 
-    # Schemes 2 and 3: A->B->C->D and A->B->C->A, with <=2 sec per hop.
+    # Schemes 2 and 3: A->B->C->D and A->B->C->A, with a configurable time limit per hop.
     transfers = sorted((e for e in events if e.event_type == "transfer"), key=lambda e: e.event_time)
     account_to_client = {}
     for event in events:
@@ -80,7 +84,7 @@ def detect_candidates(events):
             if second.account_id != acc_b:
                 continue
             delta_1 = second.event_time - first.event_time
-            if not (0 < delta_1.total_seconds() <= 2):
+            if not (0 < delta_1.total_seconds() <= seconds):
                 continue
             acc_c = second.payload.get("target_account_id")
             client_c = account_to_client.get(acc_c)
@@ -90,7 +94,7 @@ def detect_candidates(events):
                 if third.account_id != acc_c:
                     continue
                 delta_2 = third.event_time - second.event_time
-                if not (0 < delta_2.total_seconds() <= 2):
+                if not (0 < delta_2.total_seconds() <= seconds):
                     continue
                 acc_d = third.payload.get("target_account_id")
                 client_d = account_to_client.get(acc_d)
@@ -105,7 +109,7 @@ def detect_candidates(events):
                 description = "Замкнутый круг A→B→C→A" if is_cycle else "Быстрый транзит A→B→C→D"
                 candidates.append(_candidate(
                     scheme=scheme,
-                    reason=f"Обнаружена схема {description} с интервалом не более 2 секунд между переводами",
+                    reason=f"Обнаружена схема {description} с интервалом не более {seconds} секунд между переводами",
                     features=[{"name": scheme, "description": description}],
                     participants=[{"client_id": cid, "role": "Участник"} for cid in sorted(set(client_path))],
                     client_ids=client_path,
@@ -146,7 +150,8 @@ def detect_and_persist(start_time=None, end_time=None):
     if end_time is not None:
         queryset = queryset.filter(event_time__lte=end_time)
     events = list(queryset)
-    candidates = detect_candidates(events)
+    from api.models import RuleThreshold
+    candidates = detect_candidates(events, RuleThreshold.current())
     result = persist_candidates(candidates)
     result["found_groups"] = [item["alert_id"] for item in candidates]
     result["events_analyzed"] = len(events)

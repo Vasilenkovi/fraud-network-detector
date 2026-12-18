@@ -13,6 +13,7 @@ from .views import (
     ReplayDetailView,
     ReplayStatusView,
 )
+from .thresholds import ThresholdsView
 
 urlpatterns = [
     path("admin/rejected-events/", RejectedEventsView.as_view(), name="admin-rejected-events"),
@@ -23,6 +24,7 @@ urlpatterns = [
     path("alerts/<str:alert_id>/", AlertDetailView.as_view(), name="alert-detail"),
     path("generator/inject/", InjectView.as_view(), name="generator-inject"),
     path("alerts/<str:alert_id>/decision/", AlertDecisionView.as_view(), name="alert-decision"),
+    path("admin/thresholds/", ThresholdsView.as_view(), name="admin-thresholds"),
     path("replay/", ReplayCreateView.as_view(), name="replay-create"),
     path("replay/<uuid:task_id>/status/", ReplayStatusView.as_view(), name="replay-status"),
     path("replay/<uuid:task_id>/", ReplayDetailView.as_view(), name="replay-detail"),
