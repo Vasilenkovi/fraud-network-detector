@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .alert_transactions import AlertTransactionsView
 from .graph_views import InvestigationGraphView
 from .views import (
     AlertDecisionView,
@@ -12,6 +13,7 @@ from .views import (
 urlpatterns = [
     path("graph/", InvestigationGraphView.as_view(), name="investigation-graph"),
     path("alerts/", AlertListView.as_view(), name="alert-list"),
+    path("alerts/<str:alert_id>/transactions/", AlertTransactionsView.as_view(), name="alert-transactions"),
     path("alerts/<str:alert_id>/", AlertDetailView.as_view(), name="alert-detail"),
     path("alerts/<str:alert_id>/decision/", AlertDecisionView.as_view(), name="alert-decision"),
     path("replay/", ReplayCreateView.as_view(), name="replay-create"),
