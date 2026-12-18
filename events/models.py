@@ -93,3 +93,10 @@ class RejectedEvent(models.Model):
 
     def __str__(self):
         return f"Отказ {self.id}: {self.reason[:30]}..."
+
+
+class IngestionCounter(models.Model):
+    """Durable totals since counter deployment."""
+
+    name = models.CharField(max_length=32, primary_key=True)
+    total = models.PositiveBigIntegerField(default=0)
