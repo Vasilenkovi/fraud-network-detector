@@ -1,0 +1,16 @@
+flowchart LR
+    G["Генератор Python<br/>Входы и переводы"] --> K["Kafka<br/>Очередь событий"]
+    K --> C["Consumer<br/>Проверка и отсев дублей"]
+    C -->|События| P[("PostgreSQL<br/>Журнал, группы, решения")]
+    C -->|Связи| N[("Neo4j<br/>Клиенты, счета, устройства")]
+    P -->|Новые события и история| R["Правила выявления<br/>3 типа схем"]
+    R -->|Группы| P
+    P <-->|Карточка и решение| D["Django и REST API"]
+    N -->|Граф| D
+    D <-->|Запросы и ответы| U["Аналитик в браузере<br/>Интерактивный граф"]
+    D -->|Анализ за период| Q["Redis и Celery"]
+    Q -->|Повторная проверка| R
+    classDef store fill:#e7effe,stroke:#38547d,color:#152337
+    classDef focus fill:#ffdf53,stroke:#ad8400,color:#171a1f
+    class P,N store
+    class U,R focus

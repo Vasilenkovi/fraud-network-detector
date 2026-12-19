@@ -6,6 +6,7 @@
   <script defer src="{% static 'fraud_graph/vendor/cytoscape.min.js' %}"></script>
   <script defer src="{% static 'fraud_graph/graph.js' %}"></script>
   <script defer src="{% static 'fraud_graph/timeline.js' %}"></script>
+  {% if can_decide %}<script defer src="{% static 'fraud_graph/review.js' %}"></script>{% endif %}
 {% endblock %}
 {% block content %}
   <header class="case-head">
@@ -92,9 +93,11 @@
         <summary>История решений</summary>
         <ul class="plain-list">{% for item in decisions %}<li><strong>{{ item.get_status_display }}</strong> · {{ item.analyst.get_username }} · {{ item.created_at|date:"d.m.Y H:i" }}{% if item.comment %}<p>{{ item.comment }}</p>{% endif %}</li>{% empty %}<li>Решений пока нет.</li>{% endfor %}</ul>
       </details>
+      {% if can_decide %}
       <section class="analysis__card inspector-card">
         <h2>Решение аналитика</h2>
-        <form method="post" action="{% url 'dashboard:decision' alert.alert_id %}">
+        <form id="review-form" data-review="{% url 'dashboard:review' alert.alert_id %}" method="post" action="{% url 'dashboard:decision' alert.alert_id %}">
+          <output role="status"></output>
           {% csrf_token %}
           {{ form.non_field_errors }}{{ form.status.errors }}
           <label for="{{ form.comment.id_for_label }}">Комментарий</label>
@@ -102,6 +105,7 @@
           <div class="actions"><button class="btn btn--dark" name="status" value="confirmed">Подтвердить</button><button class="btn btn--muted" name="status" value="rejected">Отклонить</button></div>
         </form>
       </section>
+      {% endif %}
     </aside>
   </div>
 {% endblock %}

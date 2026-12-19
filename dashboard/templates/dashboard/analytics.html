@@ -10,6 +10,22 @@
     <div class="actions"><a class="btn btn--muted" href="{% url 'dashboard:analytics' %}">Сбросить</a><button class="btn btn--lg btn--dark"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7" stroke-linecap="round"/><path d="M13 2.5v3h-3" stroke-linecap="round" stroke-linejoin="round"/></svg>Обновить</button></div>
   </form>
   {% include "dashboard/replay.html" %}
+  {% if user.is_staff or perms.api.inject_scenario %}
+  <details class="card inspector-card">
+    <summary>Внедрить тестовую схему</summary>
+    <form id="inject" method="post" action="{% url 'generator-inject' %}">
+      {% csrf_token %}
+      <label>Схема <select name="scheme_type">
+        <option value="cycle">Кольцевые переводы</option>
+        <option value="fast_chain">Быстрая цепочка переводов</option>
+        <option value="shared_device">Общее устройство</option>
+      </select></label>
+      <button class="btn btn--dark">Отправить в Kafka</button>
+      <output role="status"></output>
+    </form>
+  </details>
+  <script defer src="{% static 'fraud_graph/inject.js' %}"></script>
+  {% endif %}
   {% if series %}
     <p id="refresh-status" role="status">Обновление отчёта каждые 15 секунд</p>
     <div id="analytics-report" style="display: contents">

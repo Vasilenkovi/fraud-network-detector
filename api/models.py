@@ -26,10 +26,21 @@ class FraudAlert(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        permissions = [("inject_scenario", "Внедрять тестовые схемы в Kafka")]
         indexes = [models.Index(fields=["status", "created_at"])]
 
     def __str__(self):
         return f"{self.alert_id}: {self.scheme} ({self.status})"
+
+
+class ReviewTab(models.Model):
+    alert = models.ForeignKey(FraudAlert, related_name="review_tabs", on_delete=models.CASCADE)
+    analyst = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    token = models.UUIDField()
+    expires = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["alert", "analyst", "token"], name="unique_review_tab")]
 
 
 class FraudAlertDecision(models.Model):

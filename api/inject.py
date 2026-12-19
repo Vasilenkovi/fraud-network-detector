@@ -5,7 +5,7 @@ from uuid import uuid4
 from confluent_kafka import KafkaException, Producer
 from django.conf import settings
 from rest_framework import serializers
-from rest_framework.permissions import IsAdminUser
+from rest_framework.permissions import BasePermission, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -33,8 +33,13 @@ def scenario(scheme):
     return events
 
 
+class CanInject(BasePermission):
+    def has_permission(self, request, view):
+        return request.user.has_perm("api.inject_scenario")
+
+
 class InjectView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsAdminUser | CanInject]
 
     def post(self, request):
         form = Injection(data=request.data)

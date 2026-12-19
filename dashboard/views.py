@@ -1,10 +1,11 @@
 import csv
+from uuid import UUID
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -12,7 +13,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from api.graph import DEFAULT_BRANCHES, EDGE_TYPES, MAX_BRANCHES, NODE_TYPES
 from api.models import FraudAlert
-from api.services import record_decision
+from api.services import record_decision, review_tab, ReviewConflict
 
 from .data import analytics_data, operation_row, registry, risk_label, stats, transfer_events, with_linked_alert
 from .forms import AnalyticsFilters, DecisionForm, InvestigationFilters, SCHEMES, TransactionFilters
@@ -94,6 +95,7 @@ def _investigation(request, alert, form, *, status=200):
     return render(request, "dashboard/investigation.html", {
         **_alert_row(alert),
         "form": form,
+        "can_decide": alert.status in (FraudAlert.Status.NEW, FraudAlert.Status.IN_REVIEW),
         "nodes": NODE_TYPES.items(),
         "edges": EDGE_TYPES.items(),
         "max_branches": MAX_BRANCHES,
@@ -115,12 +117,33 @@ def investigation(request, alert_id):
 @login_required
 @never_cache
 @require_POST
+def review(request, alert_id):
+    try:
+        token = UUID(request.POST.get("token", ""))
+        label = review_tab(alert_id, request.user, token, request.POST.get("action") == "release")
+    except ValueError:
+        return JsonResponse({"detail": "Некорректный идентификатор вкладки."}, status=400)
+    except FraudAlert.DoesNotExist:
+        raise Http404
+    except ReviewConflict as exc:
+        return JsonResponse({"detail": str(exc.detail)}, status=409)
+    return JsonResponse({"label": label})
+
+
+@login_required
+@never_cache
+@require_POST
 def decision(request, alert_id):
     alert = get_object_or_404(FraudAlert, alert_id=alert_id)
     form = DecisionForm(request.POST)
     if not form.is_valid():
         return _investigation(request, alert, form, status=400)
-    record_decision(alert=alert, analyst=request.user, **form.cleaned_data)
+    try:
+        record_decision(alert=alert, analyst=request.user, **form.cleaned_data)
+    except ReviewConflict as exc:
+        alert.refresh_from_db()
+        messages.error(request, str(exc.detail))
+        return _investigation(request, alert, form, status=409)
     messages.success(request, "Решение сохранено.")
     return redirect("dashboard:investigation", alert_id=alert.alert_id)
 

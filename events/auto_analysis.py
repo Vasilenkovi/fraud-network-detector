@@ -83,8 +83,10 @@ def analyze_new_events(batch_size=400):
 
 
 def run_analysis_loop(stop_event):
+    from api.services import expire_reviews
     while not stop_event.is_set():
         try:
+            expire_reviews()
             while not stop_event.is_set():
                 result = analyze_new_events()
                 if not result:

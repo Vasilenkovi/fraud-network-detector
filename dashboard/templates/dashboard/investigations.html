@@ -1,4 +1,6 @@
 {% extends "dashboard/base.html" %}
+{% load static %}
+{% block scripts %}<script defer src="{% static 'fraud_graph/queue.js' %}"></script>{% endblock %}
 {% block title %}Расследования · Fraud Graph{% endblock %}
 {% block crumbs %}<span aria-hidden="true">/</span><span>Расследования</span>{% endblock %}
 {% block content %}
@@ -14,7 +16,8 @@
     </div>
     {{ form.risk_min.errors }}
   </form>
-  <section class="card section">
+  <div id="queue-notice" role="status"></div>
+  <section id="queue" class="card section">
     <div class="section-head"><h2>Очередь групп</h2><span class="muted">Найдено {{ page.paginator.count }}</span></div>
     {% include "dashboard/case_table.html" with rows=page_rows %}
     {% include "dashboard/pagination.html" %}
