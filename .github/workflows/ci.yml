@@ -10,6 +10,9 @@ jobs:
   run-tests:
     runs-on: ubuntu-latest
 
+    outputs:
+      coverage: ${{ steps.coverage.outputs.percent }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -23,12 +26,31 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          pip install coverage
 
       - name: Create .env
         run: cp .env.example .env
 
-      - name: Run Django tests
-        run: python manage.py test api dashboard events --settings=config.test_settings -v 2
+      - name: Run Django tests with coverage
+        run: |
+          python -m coverage run \
+            --source=api,dashboard,events,generator,main \
+            --omit="*/tests/*,*/tests.py,*/test_*.py,*/migrations/*" \
+            manage.py test api dashboard events \
+            --settings=config.test_settings -v 2
+
+      - name: Generate coverage report
+        id: coverage
+        run: |
+          python -m coverage report -m --precision=1
+          python -m coverage json -o coverage.json
+
+          percent=$(python -c 'import json; print("{:.1f}".format(json.load(open("coverage.json"))["totals"]["percent_covered"]))')
+
+          echo "percent=$percent" >> "$GITHUB_OUTPUT"
+
+          echo "### Code Coverage: ${percent}%" >> "$GITHUB_STEP_SUMMARY"
+          echo "Code coverage: ${percent}%"
 
   build-and-push:
     runs-on: ubuntu-latest
@@ -56,3 +78,45 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/fraud-network-detector:latest
             ${{ secrets.DOCKERHUB_USERNAME }}/fraud-network-detector:${{ github.sha }}
+
+      - name: Prepare Docker Hub overview
+        env:
+          COVERAGE_PERCENT: ${{ needs.run-tests.outputs.coverage }}
+          IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/fraud-network-detector
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          cat > "$RUNNER_TEMP/dockerhub-overview.md" <<EOF
+          # Fraud Graph
+
+          Система обнаружения и расследования подозрительных финансовых операций.
+
+          ## Автоматизированное тестирование
+
+          **Покрытие Python-кода автотестами CI: ${COVERAGE_PERCENT}%**
+
+          Покрытие рассчитывается с помощью Coverage.py при каждом запуске CI.
+
+          [Результаты GitHub Actions](${RUN_URL})
+
+          ## Docker-образ
+
+              docker pull ${IMAGE_NAME}:latest
+
+          Последний опубликованный коммит: ${COMMIT_SHA}
+
+          ## Документация
+
+          - [Репозиторий проекта](https://github.com/Vasilenkovi/fraud-network-detector)
+          - [Инструкция по развёртыванию](https://github.com/Vasilenkovi/fraud-network-detector/blob/main/docs/deployment.md)
+          - [Документация API](https://github.com/Vasilenkovi/fraud-network-detector/blob/main/schemes/api_contract_v1.1.yaml)
+          - [Отчёт о тестировании критического пути](https://github.com/Vasilenkovi/fraud-network-detector/blob/main/docs/defense/critical_path_test_report.md)
+          EOF
+
+      - name: Update Docker Hub overview
+        uses: peter-evans/dockerhub-description@v5
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ secrets.DOCKERHUB_USERNAME }}/fraud-network-detector
+          readme-filepath: ${{ runner.temp }}/dockerhub-overview.md
