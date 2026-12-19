@@ -2,83 +2,59 @@ openapi: 3.0.3
 info:
   title: API системы «Граф связей»
   version: 1.1.0
-  description: API рабочего места аналитика Anti-Fraud. Аутентификация выполняется через Django Session Authentication.
+  description: |
+    REST API рабочего места аналитика Anti-Fraud.
+    Вход выполняется через /accounts/login/ с использованием Django Session
+    Authentication. Для авторизованных POST и PUT запросов с JSON следует
+    передавать X-CSRFToken и соответствующие cookie сессии и CSRF.
+    Административные операции требуют дополнительных прав.
 servers:
   - url: http://localhost:8000/api
     description: Локальная разработка
 security:
   - sessionCookie: []
-paths:
-  /graph/:
-    get:
-      summary: Получить граф расследования или окружение клиента
-      description: Укажите ровно один идентификатор. Неизвестный клиент даёт пустой граф.
-      parameters:
-        - in: query
-          name: alert_id
-          schema: { type: string, maxLength: 64 }
-        - in: query
-          name: client_id
-          schema: { type: string, maxLength: 64 }
-        - in: query
-          name: depth
-          description: Только для client_id
-          schema: { type: integer, minimum: 1, maximum: 3, default: 2 }
-        - in: query
-          name: start_time
-          schema: { type: string, format: date-time }
-        - in: query
-          name: end_time
-          schema: { type: string, format: date-time }
-        - in: query
-          name: max_branches
-          schema: { type: integer, minimum: 1, maximum: 50 }
-        - in: query
-          name: node_type
-          style: form
-          explode: true
-          schema:
-            type: array
-            uniqueItems: true
-            items: { type: string, enum: [client, account, device] }
-        - in: query
-          name: edge_type
-          style: form
-          explode: true
-          schema:
-            type: array
-            uniqueItems: true
-            items: { type: string, enum: [owner_of, used, transfer_to] }
-      responses:
-        '200':
-          description: Вершины, связи и сведения о лимитах
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/GraphData' }
-        '400': { description: Ошибка параметров графа }
-        '403': { description: Требуется вход }
-        '404': { description: Расследование не найдено }
-        '503': { description: Neo4j недоступен }
 
+paths:
   /alerts/:
     get:
-      summary: Список подозрительных групп
+      summary: Получить список подозрительных групп
+      description: |
+        Группы сортируются по времени создания и идентификатору записи от новых
+        к старым. Фильтры можно комбинировать. Группы без корректной оценки риска
+        исключаются при фильтрации min_risk. Если limit не задан, явного ограничения
+        количества результатов нет. Неизвестные, повторяющиеся или пустые
+        параметры запроса не допускаются.
       parameters:
         - in: query
           name: status
-          schema: { type: string, enum: [new, in_review, confirmed, rejected] }
+          schema:
+            type: string
+            enum: [new, in_review, confirmed, rejected]
         - in: query
           name: min_risk
-          schema: { type: number, minimum: 0, maximum: 1 }
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1
         - in: query
           name: scheme
-          schema: { type: string, enum: [shared_device, fast_chain, cycle_transfer] }
+          schema:
+            type: string
+            enum: [shared_device, fast_chain, cycle_transfer]
         - in: query
           name: limit
-          schema: { type: integer, minimum: 1, maximum: 200 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
         - in: query
           name: offset
-          schema: { type: integer, minimum: 0, default: 0 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 9223372036854775807
+            default: 0
       responses:
         '200':
           description: Список инцидентов
@@ -86,12 +62,20 @@ paths:
             application/json:
               schema:
                 type: array
-                items: { $ref: '#/components/schemas/AlertShort' }
-        '400': { description: Ошибка фильтрации }
-        '403': { description: Требуется вход }
+                items:
+                  $ref: '#/components/schemas/AlertShort'
+        '400':
+          description: Ошибка фильтрации или пагинации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /alerts/{id}/:
     get:
-      summary: Детали инцидента
+      summary: Получить детали инцидента
       parameters:
         - $ref: '#/components/parameters/AlertId'
       responses:
@@ -99,11 +83,49 @@ paths:
           description: Детали инцидента
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AlertFull' }
-        '404': { description: Инцидент не найден }
+              schema:
+                $ref: '#/components/schemas/AlertFull'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /alerts/{id}/transactions/:
+    get:
+      summary: Получить хронологию транзакций группы
+      description: |
+        Возвращает только transfer-события, указанные в graph_ref.event_ids,
+        отсортированные по времени события и seq. При пустых или некорректных
+        event_ids возвращается пустой массив. Интервал первого перевода равен
+        нулю, последующие интервалы указываются в секундах, включая доли секунды.
+      parameters:
+        - $ref: '#/components/parameters/AlertId'
+      responses:
+        '200':
+          description: Список переводов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Transaction'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /alerts/{id}/decision/:
     post:
       summary: Зафиксировать решение аналитика
+      description: |
+        При отклонении обязателен непустой комментарий. Решение сохраняется
+        вместе с автором, временем и комментарием, статус расследования
+        обновляется в одной транзакции. При активном закреплении за другим
+        аналитиком или уже принятом окончательном решении возвращается 409.
+        После успешного решения закрепление карточки снимается.
+      security:
+        - sessionCookie: []
+          csrfToken: []
       parameters:
         - $ref: '#/components/parameters/AlertId'
       requestBody:
@@ -114,24 +136,221 @@ paths:
               type: object
               required: [status]
               properties:
-                status: { type: string, enum: [confirmed, rejected] }
-                comment: { type: string, maxLength: 5000 }
+                status:
+                  type: string
+                  enum: [confirmed, rejected]
+                comment:
+                  type: string
+                  maxLength: 5000
+                  description: Обязателен и не должен состоять только из пробелов при status=rejected.
       responses:
         '200':
           description: Решение сохранено, история добавлена
           content:
             application/json:
               schema:
+                $ref: '#/components/schemas/SuccessMessage'
+              example:
+                status: success
+                message: Решение сохранено
+        '400':
+          description: Ошибка валидации (в том числе пустой комментарий при отклонении)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Карточка закреплена за другим аналитиком или решение уже принято
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              examples:
+                assigned:
+                  value:
+                    detail: Карточка закреплена за другим аналитиком.
+                final:
+                  value:
+                    detail: Решение уже принято.
+
+  /graph/:
+    get:
+      summary: Получить граф расследования или окружение клиента
+      description: |
+        Необходимо указать ровно один идентификатор: alert_id или client_id.
+        Параметр depth применяется только при запросе по client_id.
+        Неизвестный клиент даёт пустой граф. Если указаны обе границы периода,
+        end_time не может быть раньше start_time. Границы периода включаются
+        в фильтр. При запросе по alert_id отмечаются связи-основания (evidence).
+        При недоступности Neo4j запрос с alert_id возвращает пустой граф,
+        meta.unavailable=true и код 200; запрос с client_id возвращает 503.
+      parameters:
+        - in: query
+          name: alert_id
+          schema:
+            type: string
+            maxLength: 64
+        - in: query
+          name: client_id
+          schema:
+            type: string
+            maxLength: 64
+        - in: query
+          name: depth
+          description: Только для client_id; если не задан, используется 2.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 3
+        - in: query
+          name: start_time
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: end_time
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: max_branches
+          description: Ограничение количества веток; при отсутствии параметра явного ограничения веток нет.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+        - in: query
+          name: node_type
+          style: form
+          explode: true
+          schema:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+              enum: [client, account, device]
+        - in: query
+          name: edge_type
+          style: form
+          explode: true
+          schema:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+              enum: [owner_of, used, transfer_to]
+      responses:
+        '200':
+          description: Вершины, связи и сведения о лимитах (включая пустой граф)
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              example: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphData'
+        '400':
+          description: Некорректные параметры графа
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [errors]
+                properties:
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          description: Neo4j недоступен при запросе по client_id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+
+  /stats/:
+    get:
+      summary: Получить сводную статистику
+      responses:
+        '200':
+          description: Количество расследований по статусам и счётчики событий
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stats'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /generator/inject/:
+    post:
+      summary: Внедрить тестовую мошенническую схему
+      description: |
+        Доступно пользователям с is_staff=True или разрешением api.inject_scenario.
+        Отправляет синтетические события в Kafka. Ответ 202 означает подтверждение
+        доставки событий, а не мгновенное появление расследования в очереди.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scheme_type]
+              properties:
+                scheme_type:
+                  type: string
+                  enum: [fast_chain, shared_device, cycle]
+      responses:
+        '202':
+          description: События тестовой схемы отправлены в Kafka
+          content:
+            application/json:
+              schema:
                 type: object
                 required: [status, message]
                 properties:
-                  status: { type: string, enum: [success] }
-                  message: { type: string, example: Решение сохранено }
-        '400': { description: Ошибка валидации; для rejected обязателен comment }
-        '404': { description: Инцидент не найден }
+                  status:
+                    type: string
+                    enum: [accepted]
+                  message:
+                    type: string
+                    example: Схема fast_chain внедрена в поток
+        '400':
+          description: Неизвестный или отсутствующий тип схемы
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          description: Не удалось отправить события в Kafka или подтвердить их доставку
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+
   /replay/:
     post:
       summary: Поставить повторный анализ в очередь Celery
+      description: Время окончания должно быть строго позже времени начала.
+      security:
+        - sessionCookie: []
+          csrfToken: []
       requestBody:
         required: true
         content:
@@ -140,82 +359,312 @@ paths:
               type: object
               required: [start_time, end_time]
               properties:
-                start_time: { type: string, format: date-time }
-                end_time: { type: string, format: date-time }
+                start_time:
+                  type: string
+                  format: date-time
+                end_time:
+                  type: string
+                  format: date-time
       responses:
         '202':
-          description: Задача поставлена в очередь
+          description: Задача успешно поставлена в очередь
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ReplayRun' }
-        '400': { description: Некорректный временной интервал }
-        '503': { description: Redis/Celery недоступны }
+              schema:
+                $ref: '#/components/schemas/ReplayStarted'
+        '400':
+          description: Некорректный временной интервал или отсутствующий обязательный параметр
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          description: Redis/Celery или обработчик Replay недоступны; ошибка фиксируется в ReplayRun
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplayRun'
+
+  /replay/{task_id}/status/:
+    get:
+      summary: Получить краткий статус Replay
+      description: |
+        Прогресс отражает этапы работы, а не процент обработанных событий:
+        0 — в очереди, 1 — выполняется, 100 — завершено, 0 — ошибка.
+        После успешного завершения result содержит found_groups.
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Прогресс и результат задачи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplayStatus'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /replay/{task_id}/:
     get:
-      summary: Получить состояние Replay
+      summary: Получить полное состояние Replay
       parameters:
-        - in: path
-          name: task_id
-          required: true
-          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/TaskId'
       responses:
         '200':
           description: Состояние задачи
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ReplayRun' }
-        '404': { description: Задача не найдена }
+              schema:
+                $ref: '#/components/schemas/ReplayRun'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/thresholds/:
+    get:
+      summary: Получить текущие пороги правил
+      description: Только для пользователей с is_staff=True.
+      responses:
+        '200':
+          description: Список порогов правил
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Threshold'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+    put:
+      summary: Изменить порог правила
+      description: |
+        Только для пользователей с is_staff=True. Для shared_device
+        минимальное допустимое значение равно 2, для fast_chain_seconds — 1.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rule_name, new_value]
+              properties:
+                rule_name:
+                  type: string
+                  enum: [shared_device, fast_chain_seconds]
+                new_value:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+      responses:
+        '200':
+          description: Порог обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+              example:
+                status: success
+                message: Порог обновлен
+        '400':
+          description: Неизвестное правило или некорректное значение порога
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/rejected-events/:
+    get:
+      summary: Получить журнал отклонённых событий
+      description: Только для пользователей с is_staff=True. События сортируются от новых к старым.
+      responses:
+        '200':
+          description: Список отклонённых событий с указанием причин
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RejectedEvent'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
 components:
   securitySchemes:
     sessionCookie:
       type: apiKey
       in: cookie
       name: sessionid
+      description: Сессионная cookie Django после входа в систему.
+
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRFToken
+      description: CSRF-токен для авторизованных изменяющих JSON-запросов.
+
   parameters:
     AlertId:
       in: path
       name: id
       required: true
-      schema: { type: string }
+      description: Идентификатор расследования (alert_id).
+      schema:
+        type: string
+
+    TaskId:
+      in: path
+      name: task_id
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    Forbidden:
+      description: Требуется авторизация, необходимые права или корректный CSRF-токен для изменяющих запросов.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+
+    NotFound:
+      description: Запрошенный объект не найден.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+
   schemas:
+    DetailError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+
+    ValidationError:
+      type: object
+      description: Ошибки валидации; ключи и формат значений зависят от проверяемых параметров.
+      additionalProperties: true
+
+    SuccessMessage:
+      type: object
+      required: [status, message]
+      properties:
+        status:
+          type: string
+          enum: [success]
+        message:
+          type: string
+
     AlertShort:
       type: object
       required: [id, risk_score, status, reason, created_at]
       properties:
-        id: { type: string, example: AL-001 }
+        id:
+          type: string
+          example: AL-001
         risk_score:
           type: number
           nullable: true
           minimum: 0
           maximum: 1
-          description: NULL до появления откалиброванной оценки риска; не является ML-оценкой.
-        status: { type: string, enum: [new, in_review, confirmed, rejected] }
-        reason: { type: string }
-        created_at: { type: string, format: date-time }
+          description: Условная оценка приоритета проверки; не вероятность мошенничества. Некорректная или отсутствующая оценка возвращается как null.
+        status:
+          type: string
+          enum: [new, in_review, confirmed, rejected]
+        reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
     AlertFull:
       type: object
       required: [id, risk_score, status, features, participants]
       properties:
-        id: { type: string }
-        risk_score: { type: number, minimum: 0, maximum: 1, nullable: true }
-        status: { type: string, enum: [new, in_review, confirmed, rejected] }
+        id:
+          type: string
+        risk_score:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+        status:
+          type: string
+          enum: [new, in_review, confirmed, rejected]
         features:
           type: array
           items:
             type: object
             required: [name, weight, description]
             properties:
-              name: { type: string }
-              weight: { type: number, nullable: true }
-              description: { type: string }
+              name:
+                type: string
+              weight:
+                type: number
+                nullable: true
+              description:
+                type: string
         participants:
           type: array
           items:
             type: object
             required: [client_id, role]
             properties:
-              client_id: { type: string }
-              role: { type: string, enum: [organizer, transit, victim, null], nullable: true }
+              client_id:
+                type: string
+              role:
+                type: string
+                nullable: true
+                enum:
+                  - organizer
+                  - transit
+                  - victim
+                  - device_user
+                  - initiator
+                  - recipient
+                  - null
+
+    Transaction:
+      type: object
+      required:
+        - event_id
+        - source_account
+        - target_account
+        - amount
+        - timestamp
+        - time_diff_seconds
+      properties:
+        event_id:
+          type: string
+        source_account:
+          type: string
+        target_account:
+          type: string
+          nullable: true
+        amount:
+          type: number
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        time_diff_seconds:
+          type: number
+          minimum: 0
+          example: 0.5
+
     GraphData:
       type: object
       required: [nodes, edges, meta]
@@ -224,51 +673,236 @@ components:
           type: array
           maxItems: 120
           items:
-            type: object
-            required: [id, label, type, risk_level]
-            properties:
-              id: { type: string }
-              label: { type: string }
-              type: { type: string, enum: [client, account, device] }
-              risk_level: { type: number, minimum: 0, maximum: 100, nullable: true }
+            $ref: '#/components/schemas/GraphNode'
         edges:
           type: array
           maxItems: 240
           items:
-            type: object
-            required: [id, source, target, type, label, amount, is_suspicious]
-            properties:
-              id: { type: string }
-              source: { type: string }
-              target: { type: string }
-              type: { type: string, enum: [owner_of, used, transfer_to] }
-              label: { type: string }
-              amount: { type: number, nullable: true }
-              is_suspicious: { type: boolean, nullable: true }
-              details: { type: object }
+            $ref: '#/components/schemas/GraphEdge'
         meta:
+          $ref: '#/components/schemas/GraphMeta'
+
+    GraphNode:
+      type: object
+      required: [id, label, type, risk_level]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        type:
+          type: string
+          enum: [client, account, device]
+        risk_level:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+
+    GraphEdge:
+      type: object
+      required:
+        - id
+        - source
+        - target
+        - type
+        - label
+        - amount
+        - is_suspicious
+        - details
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+        target:
+          type: string
+        type:
+          type: string
+          enum: [owner_of, used, transfer_to]
+        label:
+          type: string
+        amount:
+          type: number
+          nullable: true
+        is_suspicious:
+          type: boolean
+          nullable: true
+        details:
           type: object
-          required: [root, max_branches, branches_available, branches_shown, truncated, limits]
+          description: Дополнительные атрибуты связи, если они присутствуют в графе.
           properties:
-            root: { type: string, nullable: true }
-            max_branches: { type: integer, nullable: true }
-            branches_available: { type: integer }
-            branches_shown: { type: integer }
-            truncated: { type: boolean }
-            limits:
-              type: object
-              properties:
-                nodes: { type: integer, example: 120 }
-                edges: { type: integer, example: 240 }
+            event_id:
+              type: string
+            event_time:
+              type: string
+            last_seen:
+              type: string
+          additionalProperties: true
+        evidence:
+          type: boolean
+          description: Признак связи-основания расследования; добавляется при запросе по alert_id.
+
+    GraphMeta:
+      type: object
+      required:
+        - root
+        - max_branches
+        - branches_available
+        - branches_shown
+        - truncated
+        - limits
+      properties:
+        root:
+          type: string
+          nullable: true
+        max_branches:
+          type: integer
+          nullable: true
+        branches_available:
+          type: integer
+          minimum: 0
+        branches_shown:
+          type: integer
+          minimum: 0
+        truncated:
+          type: boolean
+        limits:
+          type: object
+          required: [nodes, edges]
+          properties:
+            nodes:
+              type: integer
+              example: 120
+            edges:
+              type: integer
+              example: 240
+        unavailable:
+          type: boolean
+          description: true при недоступности Neo4j в режиме расследования; в обычном ответе поле отсутствует.
+
+    Stats:
+      type: object
+      required: [alerts, events]
+      properties:
+        alerts:
+          type: object
+          required: [new, in_review, confirmed, rejected]
+          properties:
+            new:
+              type: integer
+              minimum: 0
+            in_review:
+              type: integer
+              minimum: 0
+            confirmed:
+              type: integer
+              minimum: 0
+            rejected:
+              type: integer
+              minimum: 0
+        events:
+          type: object
+          required: [received, rejected, duplicates]
+          properties:
+            received:
+              type: integer
+              minimum: 0
+            rejected:
+              type: integer
+              minimum: 0
+            duplicates:
+              type: integer
+              minimum: 0
+
+    ReplayStarted:
+      type: object
+      required: [task_id, status]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [started]
+
+    ReplayStatus:
+      type: object
+      required: [progress, status, result]
+      properties:
+        progress:
+          type: integer
+          enum: [0, 1, 100]
+        status:
+          type: string
+          enum: [running, completed, failed]
+        result:
+          type: object
+          description: Содержит found_groups при успешном завершении; в остальных случаях пустой объект.
+          additionalProperties: true
+
     ReplayRun:
       type: object
+      required:
+        - task_id
+        - start_time
+        - end_time
+        - status
+        - result
+        - error
+        - created_at
+        - started_at
+        - finished_at
       properties:
-        task_id: { type: string, format: uuid }
-        start_time: { type: string, format: date-time }
-        end_time: { type: string, format: date-time }
-        status: { type: string, enum: [queued, running, succeeded, failed] }
-        result: { type: object }
-        error: { type: string }
-        created_at: { type: string, format: date-time }
-        started_at: { type: string, format: date-time, nullable: true }
-        finished_at: { type: string, format: date-time, nullable: true }
+        task_id:
+          type: string
+          format: uuid
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed]
+        result:
+          type: object
+          additionalProperties: true
+        error:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    Threshold:
+      type: object
+      required: [rule_name, value]
+      properties:
+        rule_name:
+          type: string
+          enum: [shared_device, fast_chain_seconds]
+        value:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+
+    RejectedEvent:
+      type: object
+      required: [raw, reason, timestamp]
+      properties:
+        raw:
+          type: string
+        reason:
+          type: string
+        timestamp:
+          type: string
+          format: date-time

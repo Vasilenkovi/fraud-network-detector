@@ -54,7 +54,11 @@
 | `GET`, `PUT` | `/api/admin/thresholds/` | Просмотр и изменение порогов · персонал |
 | `POST` | `/api/generator/inject/` | Тестовый сценарий в Kafka · персонал или право `api.inject_scenario` |
 
-Маршруты определены в [api/urls.py](api/urls.py). Дополнительные материалы — [OpenAPI v1.1](schemes/api_contract_v1.1.yaml) и [проектная спецификация](events/docs/api_contract.yaml). При расхождениях сверяйтесь с реализацией и тестами.
+Маршруты определены в [api/urls.py](api/urls.py). Актуальный контракт API в формате OpenAPI 3.0.3 —
+[документация API](schemes/api_contract_v1.1.yaml).
+Контракт содержит описание всех 13 операций API,
+параметров запросов, схем ответов, кодов ошибок
+и требований к авторизации.
 
 ### Оценка групп
 
@@ -86,6 +90,8 @@
 ## Проверка и демонстрация
 
 - [Критический путь аналитика](events/docs/critical_user_path.md)
+- [Отчёт о тестировании критического пути](docs/defense/critical_path_test_report.md)
+- [Скриншот результатов автотестов критического пути](docs/defense/critical_path_tests.png)
 - [Сценарий записи экрана](docs/defense/recording.md) и [материалы для защиты](docs/defense/materials.md)
 - [Архитектура в Mermaid](docs/defense/architecture.mmd) и [сверка с диаграммами](docs/defense/verification.md)
 
@@ -101,6 +107,26 @@ python manage.py makemigrations --check --dry-run --settings=config.test_setting
 ```
 
 Тесты Django используют SQLite в памяти. Проверка полного пути через Kafka, PostgreSQL, Neo4j и Celery описана в [руководстве](docs/deployment.md#verify).
+
+### Тестирование критического пути пользователя
+
+Для отдельного запуска автотестов критического пути выполните:
+
+```bash
+python manage.py test api.tests.test_critical_path --settings=config.test_settings -v 2
+```
+
+Результаты тестирования от 19.12.2026:
+
+- Всего тестов: 8.
+- Успешно пройдено: 8.
+- Ошибок: 0.
+- Время выполнения: 1,064 с.
+
+Материалы тестирования:
+
+- [Отчёт о тестировании критического пути](docs/defense/critical_path_test_report.md)
+- [Скриншот результатов автотестов](docs/defense/critical_path_tests.png)
 
 ## Совместимость с Linux ARM64 / NVIDIA DGX Spark
 
