@@ -2,6 +2,7 @@ from django.db import models
 
 
 class EventLog(models.Model):
+    auto_analyzed = models.BooleanField(default=False, db_default=False, editable=False)
     class EventTypes(models.TextChoices):
         TRANSACTION = 'transfer', 'Перевод'
         LOGIN = 'login', 'Вход'
@@ -57,6 +58,10 @@ class EventLog(models.Model):
         ordering = ['seq']
         # Составной индекс для эффективного анализа цепочек фрода по времени
         indexes = [
+            models.Index(fields=["seq"], condition=models.Q(auto_analyzed=False), name="pending_analysis_idx"),
+            models.Index(fields=["account_id", "-event_time", "-seq"], name="event_owner_idx"),
+            models.Index(models.F("payload__device_id"), name="event_device_idx"),
+            models.Index(models.F("payload__target_account_id"), name="event_target_idx"),
             models.Index(fields=['event_type', 'event_time']),
         ]
 

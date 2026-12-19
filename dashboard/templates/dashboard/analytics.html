@@ -11,6 +11,8 @@
   </form>
   {% include "dashboard/replay.html" %}
   {% if series %}
+    <p id="refresh-status" role="status">Обновление отчёта каждые 15 секунд</p>
+    <div id="analytics-report" style="display: contents">
     {% include "dashboard/stats.html" %}
     <div class="reports">
       <section class="card chart-card flow">
@@ -49,5 +51,6 @@
       </section>
     </div>
     {{ series|json_script:"analytics-series" }}
+    </div>
   {% endif %}
 {% endblock %}

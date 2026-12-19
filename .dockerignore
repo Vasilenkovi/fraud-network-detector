@@ -3,6 +3,7 @@
 __pycache__
 *.pyc
 .env
+docs/.env
 .pytest_cache
 test_db.sqlite3
 fraud_manifest.json

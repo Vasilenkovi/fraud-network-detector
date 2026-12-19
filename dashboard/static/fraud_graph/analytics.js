@@ -1,4 +1,4 @@
-(() => {
+function renderAnalytics() {
   const source = document.querySelector("#analytics-series");
   if (!source) return;
   const data = JSON.parse(source.textContent);
@@ -94,4 +94,38 @@
       item.querySelector(".bar-track > div").style.width = Number(item.dataset.count) / max * 100 + "%";
     });
   });
+}
+
+(() => {
+  const report = document.getElementById("analytics-report");
+  if (!report) return;
+  const status = document.getElementById("refresh-status");
+  let previous = report.innerHTML;
+  renderAnalytics();
+  let pending;
+  async function refresh() {
+    pending?.abort();
+    const request = pending = new AbortController();
+    try {
+      const response = await fetch(location.href, { cache: "no-store", signal: request.signal });
+      if (!response.ok || response.redirected) throw new Error();
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const next = page.getElementById("analytics-report");
+      if (!next) throw new Error();
+      const markup = next.innerHTML;
+      if (markup !== previous) {
+        const opened = [...report.querySelectorAll("details")].map(item => item.open);
+        report.replaceChildren(...next.childNodes);
+        renderAnalytics();
+        report.querySelectorAll("details").forEach((item, i) => { item.open = opened[i]; });
+        previous = markup;
+      }
+      status.textContent = "Отчёт обновлён в " + new Date().toLocaleTimeString("ru") + " · каждые 15 секунд";
+    } catch (error) {
+      if (!request.signal.aborted) status.textContent = "Не удалось обновить отчёт. Повтор через 15 секунд.";
+    }
+  }
+  setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  document.addEventListener("analysis-complete", refresh);
 })();

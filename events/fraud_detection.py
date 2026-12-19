@@ -45,6 +45,12 @@ def detect_candidates(events, thresholds=None):
     limits = RuleThreshold.DEFAULTS if thresholds is None else thresholds
     seconds = limits["fast_chain_seconds"]
     events = list(events)
+    owners = {event.account_id: event.client_id for event in events}
+    return (device_candidates(events, limits)
+            + transfer_candidates(events, owners, seconds))
+
+
+def device_candidates(events, limits):
     candidates = []
 
     # Scheme 1: distinct clients observed from one device.
@@ -71,20 +77,23 @@ def detect_candidates(events, thresholds=None):
                 event_ids=[e.event_id for e in related],
             ))
 
-    # Schemes 2 and 3: A->B->C->D and A->B->C->A, with a configurable time limit per hop.
+    return candidates
+
+
+def transfer_candidates(events, account_to_client, seconds, *, new_ids=None, changed_owners=()):
+    candidates = []
     transfers = sorted((e for e in events if e.event_type == "transfer"), key=lambda e: e.event_time)
-    account_to_client = {}
-    for event in events:
-        account_to_client[event.account_id] = event.client_id
+
+    outgoing = {}
+    for transfer in transfers:
+        outgoing.setdefault(transfer.account_id, []).append(transfer)
 
     for first in transfers:
         acc_b = first.payload.get("target_account_id")
         client_b = account_to_client.get(acc_b)
         if not acc_b or not client_b:
             continue
-        for second in transfers:
-            if second.account_id != acc_b:
-                continue
+        for second in outgoing.get(acc_b, ()):
             delta_1 = second.event_time - first.event_time
             if not (0 < delta_1.total_seconds() <= seconds):
                 continue
@@ -92,15 +101,18 @@ def detect_candidates(events, thresholds=None):
             client_c = account_to_client.get(acc_c)
             if not acc_c or not client_c:
                 continue
-            for third in transfers:
-                if third.account_id != acc_c:
-                    continue
+            for third in outgoing.get(acc_c, ()):
                 delta_2 = third.event_time - second.event_time
                 if not (0 < delta_2.total_seconds() <= seconds):
                     continue
                 acc_d = third.payload.get("target_account_id")
                 client_d = account_to_client.get(acc_d)
                 if not acc_d or not client_d:
+                    continue
+                if new_ids is not None and not (
+                    first.pk in new_ids or second.pk in new_ids or third.pk in new_ids
+                    or acc_b in changed_owners or acc_c in changed_owners or acc_d in changed_owners
+                ):
                     continue
 
                 is_cycle = client_d == first.client_id

@@ -1,0 +1,118 @@
+# Local demo only. All credentials below are public test values.
+name: fraudgraph-demo
+x-app: &app
+  image: ${FRAUD_IMAGE:-margo19/fraud-network-detector:latest}
+  environment:
+    DJANGO_SECRET_KEY: demo-only-do-not-use-in-production
+    DJANGO_DEBUG: "0"
+    POSTGRES_HOST: postgres
+    POSTGRES_DB: fraudqa
+    POSTGRES_USER: fraudqa
+    POSTGRES_PASSWORD: localpostgres
+    NEO4J_URI: bolt://neo4j:7687
+    NEO4J_PASSWORD: localgraph
+    REDIS_URL: redis://redis:6379/0
+    CELERY_RESULT_BACKEND: redis://redis:6379/1
+    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    KAFKA_TOPIC: events
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: fraudqa
+      POSTGRES_USER: fraudqa
+      POSTGRES_PASSWORD: localpostgres
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "fraudqa"]
+      interval: 3s
+      retries: 40
+  neo4j:
+    image: neo4j:5.26.0
+    environment:
+      NEO4J_AUTH: neo4j/localgraph
+    volumes: [graph:/data]
+    healthcheck:
+      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "localgraph", "RETURN 1"]
+      interval: 8s
+      timeout: 15s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 15
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--create", "--if-not-exists", "--topic", "events", "--partitions", "1", "--replication-factor", "1"]
+      interval: 30s
+      start_interval: 5s
+      start_period: 60s
+      timeout: 15s
+      retries: 6
+  init:
+    <<: *app
+    depends_on:
+      postgres: {condition: service_healthy}
+      neo4j: {condition: service_healthy}
+    command:
+      - python
+      - manage.py
+      - shell
+      - -c
+      - |
+        from django.core.management import call_command
+        call_command("migrate", interactive=False)
+        from django.contrib.auth import get_user_model
+        from api.inject import scenario
+        from events.models import EventLog
+        from events.sink import DjangoEventSink
+        from events.contracts import BaseEventSchema
+        if not get_user_model().objects.filter(username="tester").exists():
+            get_user_model().objects.create_user("tester", password="DemoGraph-2026")
+        if not EventLog.objects.exists():
+            items = [BaseEventSchema(**row).to_incoming_event()
+                     for kind in ("cycle", "fast_chain", "shared_device") for row in scenario(kind)]
+            sink = DjangoEventSink(source="demo")
+            sink.save_batch(items)
+            sink.graph_client.close()
+            call_command("analyze_fraud")
+  web:
+    <<: *app
+    depends_on:
+      init: {condition: service_completed_successfully}
+    ports: ["127.0.0.1:${FRAUD_PORT:-18080}:8000"]
+    command: ["python", "manage.py", "runserver", "0.0.0.0:8000", "--insecure", "--noreload"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/accounts/login/')"]
+      interval: 5s
+      retries: 20
+  worker:
+    <<: *app
+    depends_on:
+      init: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    command: ["celery", "-A", "config", "worker", "--pool=solo", "--loglevel=INFO"]
+  consumer:
+    <<: *app
+    depends_on:
+      init: {condition: service_completed_successfully}
+      kafka: {condition: service_healthy}
+    command: ["python", "manage.py", "consume_events"]
+volumes:
+  pg:
+  graph:

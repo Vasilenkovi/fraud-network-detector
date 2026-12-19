@@ -1,6 +1,6 @@
 {% load static %}
 <details class="card inspector-card">
-  <summary>Повторный анализ событий (Replay)</summary>
+  <summary>Анализ событий за период</summary>
   <form id="replay" action="{% url 'replay-create' %}" method="post"
         data-status="{% url 'replay-status' '00000000-0000-0000-0000-000000000000' %}"
         data-cases="{% url 'dashboard:investigations' %}">
@@ -9,7 +9,7 @@
     <div class="actions">
       <label>Начало <input type="datetime-local" name="start_time" required></label>
       <label>Конец <input type="datetime-local" name="end_time" required></label>
-      <button class="btn btn--dark">Запустить</button>
+      <button class="btn btn--dark">Запустить анализ</button>
     </div>
     <output role="status"></output>
     <ul class="plain-list"></ul>

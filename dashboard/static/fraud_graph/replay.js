@@ -3,9 +3,12 @@
   const button = form.querySelector("button");
   const output = form.querySelector("output");
   const groups = form.querySelector("ul");
-  const now = Date.now();
-  form.elements.start_time.value = new Date(now - 86400000).toISOString().slice(0, 16);
-  form.elements.end_time.value = new Date(now + 60000).toISOString().slice(0, 16);
+  function suggestRange() {
+    const now = Date.now();
+    form.elements.start_time.value = new Date(now - 86400000).toISOString().slice(0, 16);
+    form.elements.end_time.value = new Date(now + 60000).toISOString().slice(0, 16);
+  }
+  suggestRange();
 
   async function poll(id) {
     const url = form.dataset.status.replace("00000000-0000-0000-0000-000000000000", id);
@@ -19,7 +22,8 @@
       }
       if (task.status === "completed") {
         const ids = task.result.found_groups || [];
-        output.value = "Завершено · 100%. Найдено групп " + ids.length + ". Обновите отчёт для просмотра изменений.";
+        output.value = "Завершено · 100%. Найдено групп " + ids.length + ".";
+        document.dispatchEvent(new Event("analysis-complete"));
         for (const key of ids) {
           const li = document.createElement("li");
           const link = document.createElement("a");
@@ -40,9 +44,13 @@
     groups.append(link);
   }
 
+  // Keep the suggested range current when the tab has been open for a while.
+  let customRange = false;
+  form.addEventListener("input", () => { customRange = true; });
   form.addEventListener("submit", async event => {
     event.preventDefault();
     groups.replaceChildren();
+    if (!customRange) suggestRange();
     const data = new FormData(form);
     if (data.get("start_time") >= data.get("end_time")) {
       output.value = "Конец периода должен быть позже начала.";
